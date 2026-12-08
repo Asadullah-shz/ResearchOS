@@ -1,0 +1,26 @@
+# ResearchOS — Development Guide
+
+## Target stack
+- Python 3.12+, FastAPI, Pydantic, SQLAlchemy 2, Alembic, PostgreSQL + pgvector
+- Redis, S3-compatible object storage (MinIO local)
+- React, TypeScript, Vite, Tailwind
+- LangGraph behind a workflow service interface
+- pytest, Ruff, mypy, frontend lint/typecheck/test tooling, Docker Compose
+
+## Build order
+1. Backend/frontend skeleton, settings, health checks, lint, CI.
+2. Database models/migrations, authentication, project RBAC.
+3. Project/question/hypothesis APIs and UI.
+4. Academic provider adapters, normalized search, paper library.
+5. Secure PDF upload, parsing, page-aware chunks, provenance.
+6. Structured paper analysis and evidence persistence.
+7. Literature review workflows, synthesis, integrity checks.
+8. Dataset import, validation, approved analysis execution.
+9. Manuscript editor, citation mapping, export pipelines.
+10. Durable orchestration, evaluation, observability, deployment hardening.
+
+## Local setup
+Copy `.env.example` to `.env`; provide required secrets and provider keys. Never commit `.env`, API keys, access tokens, private papers, or user datasets.
+
+## Verification policy
+Each feature needs acceptance criteria and automated tests. Run formatting, lint, type checks, unit/integration tests, and applicable E2E checks before marking work complete. Code generation or a successful build alone is not proof of production readiness.
