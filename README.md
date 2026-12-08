@@ -1,49 +1,68 @@
 # ResearchOS
 
-ResearchOS is an evidence-grounded AI research workspace for managing research projects, discovering and analyzing academic literature, organizing claims and evidence, conducting reproducible data analysis, and drafting exportable manuscripts.
+An evidence-grounded AI research workspace. ResearchOS aims to help researchers manage projects, discover and analyze literature, track claims and evidence, work with datasets, and draft exportable manuscripts.
 
-> **Status:** Initial engineering scaffold. Features are not considered complete until implemented and verified by tests.
+> **Status: early backend scaffold.** This branch contains basic project/paper/note APIs and PDF text extraction. It is not yet a complete research product or production-ready.
 
-## Product principles
+## Current backend features
 
-- Trace substantive research claims to source evidence or explicitly label them as inference.
-- Never fabricate papers, DOIs, citations, datasets, or experimental results.
-- Keep researchers in control of screening, methodology, analysis execution, and manuscript approval.
-- Persist workflow state so long-running jobs can recover and resume.
-- Treat papers, uploaded documents, and retrieved content as untrusted input.
-- Make exports reproducible from versioned project and manuscript data.
+- FastAPI service with health endpoint and OpenAPI docs.
+- SQLite persistence for research projects, paper metadata, and project notes.
+- Project create/list/get foundation.
+- Paper metadata create/list with DOI uniqueness per project.
+- Notes create/list.
+- PDF upload with size/type checks and basic PyMuPDF text extraction preview.
+- Dockerfile and Docker Compose API service.
+- Starter API tests.
 
-## Planned capabilities
+## Run locally
 
-1. Research project, question, hypothesis, and method management.
-2. Multi-provider academic discovery, normalized metadata, deduplication, and paper library.
-3. PDF parsing, section/chunk extraction, and page-level provenance.
-4. Literature synthesis, evidence extraction, contradiction/gap tracking, and citation verification.
-5. Research-method planning and dataset/experiment management with reproducible analysis.
-6. Claim and evidence traceability across papers, findings, and manuscript sections.
-7. Stateful LangGraph orchestration with checkpoints, retries, approvals, and run logs.
-8. Manuscript editing and DOCX, LaTeX, and PDF export.
-9. Authentication, project authorization, audit trails, and Docker deployment.
+```bash
+cd backend
+python -m venv .venv
+# Windows: .venv\\Scripts\\activate
+# macOS/Linux: source .venv/bin/activate
+pip install -e '.[dev]'
+uvicorn app.main:app --reload
+```
 
-## Target architecture
+Open http://localhost:8000/docs or check http://localhost:8000/health.
 
-- **Frontend:** React, TypeScript, Vite, Tailwind CSS.
-- **API:** Python, FastAPI, Pydantic.
-- **Workflow orchestration:** LangGraph behind a service boundary.
-- **Persistence:** PostgreSQL + pgvector; Redis; S3-compatible object storage.
-- **Processing:** PyMuPDF, pandas/scientific Python, python-docx, configurable LaTeX engine.
-- **Deployment:** Docker Compose, environment-based configuration, health checks, and automated tests.
+Copy the root `.env.example` to `.env` for configuration. Never commit secrets, private PDFs, or research datasets.
 
-See [`docs/PRD.md`](docs/PRD.md), [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), and [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
+## Run with Docker
 
-## Quick start
+```bash
+docker compose up --build
+```
 
-Runnable services and the development setup are being added incrementally. Do not consider this repository production-ready until documented setup, migrations, tests, security review, and deployment checks pass.
+API: http://localhost:8000
+OpenAPI docs: http://localhost:8000/docs
 
-## Research integrity
+## API endpoints (starter)
 
-AI-generated text is a draft, not verified scholarship. ResearchOS must expose source provenance, mark uncertain/unverified statements, require human approval for consequential research decisions, and distinguish source-reported findings from model-generated interpretation.
+- `GET /health`
+- `POST /api/v1/projects`
+- `GET /api/v1/projects`
+- `GET /api/v1/projects/{project_id}`
+- `POST /api/v1/projects/{project_id}/papers`
+- `GET /api/v1/projects/{project_id}/papers`
+- `POST /api/v1/projects/{project_id}/notes`
+- `GET /api/v1/projects/{project_id}/notes`
+- `POST /api/v1/projects/{project_id}/papers/upload`
 
-## License
+## Next milestones
 
-MIT. See [`LICENSE`](LICENSE).
+1. Authentication, project membership/RBAC, and rate limiting.
+2. PostgreSQL + Alembic schema and production persistence.
+3. Academic provider adapters, search, normalization, and deduplication.
+4. PDF storage records, page-aware chunking, source provenance, and retrieval.
+5. Evidence extraction, claim mapping, grounded literature review workflow.
+6. LLM provider abstraction and durable LangGraph checkpoints.
+7. Dataset import/validation and bounded approved analysis.
+8. Manuscript editing, citation checks, DOCX/LaTeX/PDF export.
+9. React/TypeScript frontend, CI, evaluation, security review, backups, monitoring.
+
+See [docs/PRD.md](docs/PRD.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+ResearchOS must not fabricate sources, citations, research data, or results. AI drafts need source traceability, uncertainty labels, and researcher review.
