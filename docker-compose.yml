@@ -1,0 +1,24 @@
+services:
+  api:
+    build:
+      context: ./backend
+    container_name: researchos-api
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: sqlite:////data/researchos.db
+      STORAGE_DIR: /data/storage
+    volumes:
+      - researchos_data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  researchos_data:
