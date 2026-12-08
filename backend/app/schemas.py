@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from pydantic import BaseModel, Field
 
 class HealthResponse(BaseModel):
@@ -28,6 +29,16 @@ class PaperResponse(PaperCreate):
     id: str
     project_id: str
     created_at: datetime
+
+class AcademicPaperResponse(BaseModel):
+    provider: Literal["crossref", "openalex"]
+    provider_id: str
+    title: str
+    authors: list[str] = Field(default_factory=list)
+    year: int | None = None
+    doi: str | None = None
+    abstract: str = ""
+    source_url: str | None = None
 
 class ResearchNoteCreate(BaseModel):
     title: str = Field(min_length=1, max_length=250)
