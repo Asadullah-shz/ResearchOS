@@ -14,7 +14,7 @@ An evidence-grounded AI research workspace. ResearchOS aims to help researchers 
 - Academic search endpoint with query validation, bounded page size, and provider request timeout.
 - Import search results into a project with duplicate DOI protection.
 - Notes create/list.
-- PDF upload with size/type checks and basic PyMuPDF text extraction preview.
+- PDF upload with size/type checks, encrypted/malformed PDF handling, SHA-256 deduplication, persistent document records, and PyMuPDF extraction.\n- Page-aware text chunking with chunk offsets, page/document provenance, and stable stored evidence references.\n- Project-scoped keyword evidence retrieval returning filename, page, chunk, and source offsets (lexical baseline; semantic/vector retrieval is not implemented yet).
 - Dockerfile and Docker Compose API service.
 - Starter API and mocked provider adapter tests.
 
@@ -54,14 +54,14 @@ OpenAPI docs: http://localhost:8000/docs
 - `POST /api/v1/projects/{project_id}/papers/import` — save normalized search result; duplicate DOI returns 409
 - `POST /api/v1/projects/{project_id}/notes`
 - `GET /api/v1/projects/{project_id}/notes`
-- `POST /api/v1/projects/{project_id}/papers/upload`
+- `POST /api/v1/projects/{project_id}/papers/upload` — store a PDF and create page-provenance chunks\n- `GET /api/v1/projects/{project_id}/documents` — list uploaded document metadata\n- `GET /api/v1/projects/{project_id}/documents/{document_id}/chunks` — inspect extracted chunks with page/offset provenance\n- `GET /api/v1/projects/{project_id}/evidence/search?q=methods&limit=8` — bounded lexical search across project PDF chunks
 
 ## Next milestones
 
 1. Authentication, project membership/RBAC, and rate limiting.
 2. PostgreSQL + Alembic schema and production persistence.
-3. PDF storage records, page-aware chunking, source provenance, and retrieval.
-4. Evidence extraction, claim mapping, grounded literature review workflow.
+3. PostgreSQL + Alembic migrations and production-grade persistence; current SQLite implementation is a development baseline.
+4. Evidence extraction, claim mapping, grounded literature review workflow and semantic retrieval.
 5. LLM provider abstraction and durable LangGraph checkpoints.
 6. Dataset import/validation and bounded approved analysis.
 7. Manuscript editing, citation checks, DOCX/LaTeX/PDF export.
