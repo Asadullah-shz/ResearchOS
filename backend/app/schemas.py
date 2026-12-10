@@ -40,6 +40,25 @@ class AcademicPaperResponse(BaseModel):
     abstract: str = ""
     source_url: str | None = None
 
+class DocumentResponse(BaseModel):
+    id: str
+    project_id: str
+    filename: str
+    sha256: str
+    page_count: int
+    text_chars: int
+    created_at: datetime
+
+class DocumentChunkResponse(BaseModel):
+    id: str
+    document_id: str
+    project_id: str
+    page_number: int
+    chunk_index: int
+    text: str
+    char_start: int
+    char_end: int
+
 class ResearchNoteCreate(BaseModel):
     title: str = Field(min_length=1, max_length=250)
     content: str = Field(min_length=1, max_length=30000)
