@@ -1,64 +1,32 @@
-from datetime import datetime
-from typing import Literal
 from pydantic import BaseModel, Field
+from typing import Literal
 
-class HealthResponse(BaseModel):
-    status: str
-    service: str
-    timestamp: datetime
+class PaperAnalysisRequest(BaseModel):
+    max_chunks: int = Field(default=24, ge=1, le=60)
 
-class ProjectCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=160)
-    description: str = Field(default="", max_length=4000)
-    research_question: str = Field(default="", max_length=4000)
+class EvidenceStatement(BaseModel):
+    statement: str = Field(min_length=8, max_length=1500)
+    chunk_ids: list[str] = Field(min_length=1, max_length=8)
+    quote: str = Field(min_length=8, max_length=1200)
+    confidence: Literal["low", "moderate", "high", "uncertain"] = "uncertain"
 
-class ProjectResponse(ProjectCreate):
-    id: str
-    created_at: datetime
-    updated_at: datetime
+class PaperAnalysis(BaseModel):
+    summary: str = Field(max_length=5000)
+    research_question: str = Field(default="", max_length=2000)
+    methods: list[str] = Field(default_factory=list, max_length=30)
+    population_or_dataset: str = Field(default="", max_length=2000)
+    key_findings: list[str] = Field(default_factory=list, max_length=30)
+    limitations: list[str] = Field(default_factory=list, max_length=30)
+    keywords: list[str] = Field(default_factory=list, max_length=30)
+    evidence_statements: list[EvidenceStatement] = Field(default_factory=list, max_length=40)
+    uncertainty: list[str] = Field(default_factory=list, max_length=30)
 
-class PaperCreate(BaseModel):
-    title: str = Field(min_length=1, max_length=1000)
-    authors: list[str] = Field(default_factory=list)
-    year: int | None = Field(default=None, ge=1400, le=2200)
-    doi: str | None = Field(default=None, max_length=255)
-    abstract: str = Field(default="", max_length=30000)
-    source_url: str | None = Field(default=None, max_length=2000)
-
-class PaperResponse(PaperCreate):
-    id: str
-    project_id: str
-    created_at: datetime
-
-class AcademicPaperResponse(BaseModel):
-    provider: Literal["crossref", "openalex"]
-    provider_id: str
-    title: str
-    authors: list[str] = Field(default_factory=list)
-    year: int | None = None
-    doi: str | None = None
-    abstract: str = ""
-    source_url: str | None = None
-
-class ResearchNoteCreate(BaseModel):
-    title: str = Field(min_length=1, max_length=250)
-    content: str = Field(min_length=1, max_length=30000)
-    tags: list[str] = Field(default_factory=list)
-
-class ResearchNoteResponse(ResearchNoteCreate):
-    id: str
-    project_id: str
-    created_at: datetime
-
-
-class EvidenceClaimCreate(BaseModel):
-    claim_text: str = Field(min_length=8, max_length=3000)
-    claim_type: Literal["hypothesis", "finding", "interpretation", "limitation", "method"] = "finding"
-    confidence: Literal["unassessed", "low", "moderate", "high"] = "unassessed"
-    notes: str = Field(default="", max_length=4000)
-
-class EvidenceLinkCreate(BaseModel):
-    chunk_id: str
-    relation: Literal["supports", "contradicts", "qualifies", "mentions"]
-    assessment: Literal["researcher_assessed", "candidate", "uncertain"] = "candidate"
-    rationale: str = Field(default="", max_length=3000)
+class AnalysisResult(BaseModel):
+    document_id: str
+    filename: str
+    status: Literal["candidate_unreviewed"] = "candidate_unreviewed"
+    provider: str
+    model: str
+    analysis: PaperAnalysis
+    validated_chunk_ids: list[str]
+    warnings: list[str] = Field(default_factory=list)
