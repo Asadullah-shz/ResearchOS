@@ -42,6 +42,10 @@ def init_db() -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_papers_project ON papers(project_id);
         CREATE INDEX IF NOT EXISTS idx_notes_project ON notes(project_id);
+        CREATE TABLE IF NOT EXISTS documents (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, filename TEXT NOT NULL, file_path TEXT NOT NULL, sha256 TEXT NOT NULL, page_count INTEGER NOT NULL, byte_size INTEGER NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(project_id, sha256));
+        CREATE TABLE IF NOT EXISTS document_chunks (id TEXT PRIMARY KEY, document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, page_number INTEGER NOT NULL, chunk_index INTEGER NOT NULL, content TEXT NOT NULL, char_start INTEGER NOT NULL, char_end INTEGER NOT NULL, UNIQUE(document_id, page_number, chunk_index));
+        CREATE INDEX IF NOT EXISTS idx_documents_project ON documents(project_id);
+        CREATE INDEX IF NOT EXISTS idx_chunks_project ON document_chunks(project_id);
         """)
 
 def row_dict(row: sqlite3.Row) -> dict:
@@ -85,3 +89,36 @@ def create_note(project_id: str, data: dict) -> dict:
 def list_notes(project_id: str) -> list[dict]:
     with connect() as db:
         return [row_dict(r) for r in db.execute("SELECT * FROM notes WHERE project_id=? ORDER BY created_at DESC", (project_id,))]
+
+
+def create_document(project_id: str, data: dict, chunks: list[dict]) -> dict:
+    stamp, ident = now(), data.get("id") or str(uuid4())
+    with _lock, connect() as db:
+        db.execute("INSERT INTO documents (id,project_id,filename,file_path,sha256,page_count,byte_size,status,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+          (ident, project_id, data["filename"], data["file_path"], data["sha256"], data["page_count"], data["byte_size"], data.get("status", "indexed"), stamp))
+        db.executemany("INSERT INTO document_chunks (id,document_id,project_id,page_number,chunk_index,content,char_start,char_end) VALUES (?,?,?,?,?,?,?,?)",
+          [(str(uuid4()), ident, project_id, c["page_number"], c["chunk_index"], c["text"], c["char_start"], c["char_end"]) for c in chunks])
+        return dict(db.execute("SELECT * FROM documents WHERE id=?", (ident,)).fetchone())
+
+def list_documents(project_id: str) -> list[dict]:
+    with connect() as db:
+        return [dict(r) for r in db.execute("SELECT id,project_id,filename,sha256,page_count,byte_size,status,created_at FROM documents WHERE project_id=? ORDER BY created_at DESC", (project_id,))]
+
+def get_document(project_id: str, document_id: str) -> dict | None:
+    with connect() as db:
+        row = db.execute("SELECT id,project_id,filename,sha256,page_count,byte_size,status,created_at FROM documents WHERE id=? AND project_id=?", (document_id, project_id)).fetchone()
+        return dict(row) if row else None
+
+def list_document_chunks(project_id: str, document_id: str) -> list[dict]:
+    with connect() as db:
+        return [dict(r) for r in db.execute("SELECT id,document_id,page_number,chunk_index,content,char_start,char_end FROM document_chunks WHERE project_id=? AND document_id=? ORDER BY page_number,chunk_index", (project_id, document_id))]
+
+def search_chunks(project_id: str, query: str, limit: int = 8) -> list[dict]:
+    terms = [term for term in query.lower().split() if len(term) > 1][:8]
+    if not terms:
+        return []
+    clauses = " OR ".join("LOWER(content) LIKE ?" for _ in terms)
+    params = [project_id] + ["%" + term + "%" for term in terms] + [limit]
+    sql = "SELECT c.id,c.document_id,d.filename,c.page_number,c.chunk_index,c.content,c.char_start,c.char_end FROM document_chunks c JOIN documents d ON d.id=c.document_id WHERE c.project_id=? AND (" + clauses + ") ORDER BY c.page_number,c.chunk_index LIMIT ?"
+    with connect() as db:
+        return [dict(r) for r in db.execute(sql, params)]
