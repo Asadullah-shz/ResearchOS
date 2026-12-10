@@ -5,7 +5,7 @@ import fitz
 from fastapi import FastAPI, HTTPException, UploadFile, File, Query
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
-from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse
+from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate
 from app import store
 from app.academic_search import ProviderError, search_papers
 
@@ -151,3 +151,41 @@ def search_project_evidence(project_id: str, q: str = Query(min_length=2, max_le
     if not store.get_project(project_id):
         raise HTTPException(404, "Project not found")
     return store.search_chunks(project_id, q.strip(), limit)
+
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/claims", status_code=201)
+def create_claim(project_id: str, data: EvidenceClaimCreate):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    return store.create_evidence_claim(project_id, data.model_dump())
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/claims")
+def list_claims(project_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    return store.list_evidence_claims(project_id)
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/claims/{{claim_id}}/evidence", status_code=201)
+def link_claim_to_evidence(project_id: str, claim_id: str, data: EvidenceLinkCreate):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    if not store.get_evidence_claim(project_id, claim_id):
+        raise HTTPException(404, "Claim not found")
+    try:
+        return store.link_claim_evidence(project_id, claim_id, data.chunk_id, data.relation,
+                                         data.assessment, data.rationale)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except Exception as exc:
+        if "UNIQUE constraint failed" in str(exc):
+            raise HTTPException(409, "This claim already has this evidence link") from exc
+        raise
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/claims/{{claim_id}}/evidence")
+def get_claim_evidence(project_id: str, claim_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    summary = store.claim_evidence_summary(project_id, claim_id)
+    if not summary:
+        raise HTTPException(404, "Claim not found")
+    return summary
