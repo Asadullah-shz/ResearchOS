@@ -49,3 +49,16 @@ class ResearchNoteResponse(ResearchNoteCreate):
     id: str
     project_id: str
     created_at: datetime
+
+
+class EvidenceClaimCreate(BaseModel):
+    claim_text: str = Field(min_length=8, max_length=3000)
+    claim_type: Literal["hypothesis", "finding", "interpretation", "limitation", "method"] = "finding"
+    confidence: Literal["unassessed", "low", "moderate", "high"] = "unassessed"
+    notes: str = Field(default="", max_length=4000)
+
+class EvidenceLinkCreate(BaseModel):
+    chunk_id: str
+    relation: Literal["supports", "contradicts", "qualifies", "mentions"]
+    assessment: Literal["researcher_assessed", "candidate", "uncertain"] = "candidate"
+    rationale: str = Field(default="", max_length=3000)
