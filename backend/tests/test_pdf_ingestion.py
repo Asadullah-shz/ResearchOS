@@ -1,0 +1,66 @@
+from io import BytesIO
+
+import fitz
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app import store
+from app.pdf_ingestion import chunk_page_text, sha256_bytes
+
+client = TestClient(app)
+
+
+def make_pdf(pages: list[str]) -> bytes:
+    pdf = fitz.open()
+    for text in pages:
+        page = pdf.new_page()
+        page.insert_text((72, 72), text)
+    payload = pdf.tobytes()
+    pdf.close()
+    return payload
+
+
+def test_chunking_keeps_page_and_offsets():
+    chunks = chunk_page_text(3, "A useful evidence passage. " * 90, max_chars=300, overlap=40)
+    assert len(chunks) > 1
+    assert all(chunk.page_number == 3 for chunk in chunks)
+    assert all(chunk.char_end > chunk.char_start for chunk in chunks)
+    assert chunks[0].char_start == 0
+
+
+def test_pdf_upload_records_pages_and_retrieval(monkeypatch, tmp_path):
+    monkeypatch.setattr(store.settings, "database_url", f"sqlite:///{tmp_path}/research.db")
+    monkeypatch.setattr(store.settings, "storage_dir", str(tmp_path / "uploads"))
+    store.init_db()
+    project = client.post("/api/v1/projects", json={"name": "PDF test"}).json()
+    pdf = make_pdf(["Page one contains grounded evidence about retrieval.", "Page two discusses reproducibility and methods."])
+    response = client.post(f"/api/v1/projects/{project['id']}/papers/upload",
+        files={"file": ("paper.pdf", BytesIO(pdf), "application/pdf")})
+    assert response.status_code == 201, response.text
+    record = response.json()
+    assert record["pages"] == 2
+    assert record["text_chunks"] >= 2
+    docs = client.get(f"/api/v1/projects/{project['id']}/documents").json()
+    assert docs[0]["sha256"] == sha256_bytes(pdf)
+    chunks = client.get(f"/api/v1/projects/{project['id']}/documents/{record['id']}/chunks").json()
+    assert {item["page_number"] for item in chunks} == {1, 2}
+    found = client.get(f"/api/v1/projects/{project['id']}/evidence/search?q=reproducibility").json()
+    assert found and found[0]["page_number"] == 2
+    assert found[0]["filename"] == "paper.pdf"
+
+
+def test_duplicate_pdf_returns_conflict(monkeypatch, tmp_path):
+    monkeypatch.setattr(store.settings, "database_url", f"sqlite:///{tmp_path}/dupe.db")
+    monkeypatch.setattr(store.settings, "storage_dir", str(tmp_path / "uploads"))
+    store.init_db()
+    project = client.post("/api/v1/projects", json={"name": "Duplicate test"}).json()
+    pdf = make_pdf(["Duplicate PDF text"])
+    for expected in (201, 409):
+        response = client.post(f"/api/v1/projects/{project['id']}/papers/upload",
+            files={"file": ("paper.pdf", BytesIO(pdf), "application/pdf")})
+        assert response.status_code == expected
+
+
+def test_document_chunks_are_project_scoped():
+    assert client.get("/api/v1/projects/not-found/documents").status_code == 404
+    assert client.get("/api/v1/projects/not-found/evidence/search?q=research").status_code == 404
