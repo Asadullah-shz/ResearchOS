@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -9,6 +8,11 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:5173"]
     max_upload_bytes: int = 20 * 1024 * 1024
     storage_dir: str = "./storage"
+    llm_base_url: str = "https://api.openai.com/v1"
+    llm_api_key: str = ""
+    llm_model: str = "gpt-4.1-mini"
+    llm_timeout_seconds: float = 30.0
+    llm_max_output_tokens: int = 2500
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 settings = Settings()
