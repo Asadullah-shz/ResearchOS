@@ -46,6 +46,10 @@ def init_db() -> None:
         CREATE TABLE IF NOT EXISTS document_chunks (id TEXT PRIMARY KEY, document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, page_number INTEGER NOT NULL, chunk_index INTEGER NOT NULL, content TEXT NOT NULL, char_start INTEGER NOT NULL, char_end INTEGER NOT NULL, UNIQUE(document_id, page_number, chunk_index));
         CREATE INDEX IF NOT EXISTS idx_documents_project ON documents(project_id);
         CREATE INDEX IF NOT EXISTS idx_chunks_project ON document_chunks(project_id);
+        CREATE TABLE IF NOT EXISTS evidence_claims (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, claim_text TEXT NOT NULL, claim_type TEXT NOT NULL, confidence TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS claim_evidence (id TEXT PRIMARY KEY, claim_id TEXT NOT NULL REFERENCES evidence_claims(id) ON DELETE CASCADE, chunk_id TEXT NOT NULL REFERENCES document_chunks(id) ON DELETE CASCADE, relation TEXT NOT NULL CHECK(relation IN ('supports','contradicts','qualifies','mentions')), assessment TEXT NOT NULL, rationale TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, UNIQUE(claim_id,chunk_id,relation));
+        CREATE INDEX IF NOT EXISTS idx_claims_project ON evidence_claims(project_id);
+        CREATE INDEX IF NOT EXISTS idx_claim_evidence_claim ON claim_evidence(claim_id);
         """)
 
 def row_dict(row: sqlite3.Row) -> dict:
@@ -122,3 +126,55 @@ def search_chunks(project_id: str, query: str, limit: int = 8) -> list[dict]:
     sql = "SELECT c.id,c.document_id,d.filename,c.page_number,c.chunk_index,c.content,c.char_start,c.char_end FROM document_chunks c JOIN documents d ON d.id=c.document_id WHERE c.project_id=? AND (" + clauses + ") ORDER BY c.page_number,c.chunk_index LIMIT ?"
     with connect() as db:
         return [dict(r) for r in db.execute(sql, params)]
+
+
+def create_evidence_claim(project_id: str, data: dict) -> dict:
+    stamp, ident = now(), str(uuid4())
+    with _lock, connect() as db:
+        db.execute("INSERT INTO evidence_claims (id,project_id,claim_text,claim_type,confidence,notes,created_at) VALUES (?,?,?,?,?,?,?)",
+            (ident, project_id, data["claim_text"], data.get("claim_type", "finding"), data.get("confidence", "unassessed"), data.get("notes", ""), stamp))
+        return dict(db.execute("SELECT * FROM evidence_claims WHERE id=?", (ident,)).fetchone())
+
+def list_evidence_claims(project_id: str) -> list[dict]:
+    with connect() as db:
+        return [dict(r) for r in db.execute("SELECT * FROM evidence_claims WHERE project_id=? ORDER BY created_at DESC", (project_id,))]
+
+def get_evidence_claim(project_id: str, claim_id: str) -> dict | None:
+    with connect() as db:
+        row = db.execute("SELECT * FROM evidence_claims WHERE id=? AND project_id=?", (claim_id, project_id)).fetchone()
+        return dict(row) if row else None
+
+def link_claim_evidence(project_id: str, claim_id: str, chunk_id: str, relation: str, assessment: str, rationale: str) -> dict:
+    stamp, ident = now(), str(uuid4())
+    with _lock, connect() as db:
+        chunk = db.execute("SELECT id FROM document_chunks WHERE id=? AND project_id=?", (chunk_id, project_id)).fetchone()
+        if not chunk:
+            raise ValueError("Evidence chunk not found in this project")
+        db.execute("INSERT INTO claim_evidence (id,claim_id,chunk_id,relation,assessment,rationale,created_at) VALUES (?,?,?,?,?,?,?)",
+            (ident, claim_id, chunk_id, relation, assessment, rationale, stamp))
+        row = db.execute("SELECT * FROM claim_evidence WHERE id=?", (ident,)).fetchone()
+        return dict(row)
+
+def list_claim_evidence(project_id: str, claim_id: str) -> list[dict]:
+    with connect() as db:
+        return [dict(r) for r in db.execute("SELECT ce.*,dc.page_number,dc.chunk_index,dc.content,d.filename FROM claim_evidence ce JOIN document_chunks dc ON dc.id=ce.chunk_id JOIN documents d ON d.id=dc.document_id JOIN evidence_claims ec ON ec.id=ce.claim_id WHERE ec.project_id=? AND ce.claim_id=? ORDER BY ce.created_at", (project_id, claim_id))]
+
+def claim_evidence_summary(project_id: str, claim_id: str) -> dict:
+    claim = get_evidence_claim(project_id, claim_id)
+    if not claim:
+        return {}
+    links = list_claim_evidence(project_id, claim_id)
+    supporting = [x for x in links if x["relation"] == "supports"]
+    contradicting = [x for x in links if x["relation"] == "contradicts"]
+    qualifying = [x for x in links if x["relation"] == "qualifies"]
+    status = "unassessed"
+    if supporting and contradicting:
+        status = "mixed_evidence"
+    elif supporting:
+        status = "has_support"
+    elif contradicting:
+        status = "has_contradiction"
+    return {"claim": claim, "evidence_count": len(links), "supporting_count": len(supporting),
+            "contradicting_count": len(contradicting), "qualifying_count": len(qualifying),
+            "assessment_status": status, "evidence": links,
+            "warning": "Evidence links are researcher-recorded assessments; counts do not establish scientific truth."}
