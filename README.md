@@ -14,7 +14,7 @@ An evidence-grounded AI research workspace. ResearchOS aims to help researchers 
 - Academic search endpoint with query validation, bounded page size, and provider request timeout.
 - Import search results into a project with duplicate DOI protection.
 - Notes create/list.
-- PDF upload with size/type checks, encrypted/malformed PDF handling, SHA-256 deduplication, persistent document records, and PyMuPDF extraction.\n- Page-aware text chunking with chunk offsets, page/document provenance, and stable stored evidence references.\n- Project-scoped keyword evidence retrieval returning filename, page, chunk, and source offsets (lexical baseline; semantic/vector retrieval is not implemented yet).
+- PDF upload with size/type checks, encrypted/malformed PDF handling, SHA-256 deduplication, persistent document records, and PyMuPDF extraction.\n- Page-aware text chunking with chunk offsets, page/document provenance, and stable stored evidence references.\n- Project-scoped keyword evidence retrieval returning filename, page, chunk, and source offsets (lexical baseline; semantic/vector retrieval is not implemented yet).\n- Research claim records with explicit claim types and confidence labels; source passages can be linked as supports, contradicts, qualifies, or mentions.\n- Evidence-link API returns the original passage, PDF filename, page number, and researcher assessment; deterministic integrity checks flag claims without evidence or with mixed/unassessed links.\n- Research integrity guardrail: evidence links and heuristic warnings are not proof of truth or formal citations; candidate relations require researcher review.
 - Dockerfile and Docker Compose API service.
 - Starter API and mocked provider adapter tests.
 
@@ -54,14 +54,14 @@ OpenAPI docs: http://localhost:8000/docs
 - `POST /api/v1/projects/{project_id}/papers/import` — save normalized search result; duplicate DOI returns 409
 - `POST /api/v1/projects/{project_id}/notes`
 - `GET /api/v1/projects/{project_id}/notes`
-- `POST /api/v1/projects/{project_id}/papers/upload` — store a PDF and create page-provenance chunks\n- `GET /api/v1/projects/{project_id}/documents` — list uploaded document metadata\n- `GET /api/v1/projects/{project_id}/documents/{document_id}/chunks` — inspect extracted chunks with page/offset provenance\n- `GET /api/v1/projects/{project_id}/evidence/search?q=methods&limit=8` — bounded lexical search across project PDF chunks
+- `POST /api/v1/projects/{project_id}/papers/upload` — store a PDF and create page-provenance chunks\n- `GET /api/v1/projects/{project_id}/documents` — list uploaded document metadata\n- `GET /api/v1/projects/{project_id}/documents/{document_id}/chunks` — inspect extracted chunks with page/offset provenance\n- `GET /api/v1/projects/{project_id}/evidence/search?q=methods&limit=8` — bounded lexical search across project PDF chunks\n- `POST /api/v1/projects/{project_id}/claims` — create a research claim or hypothesis\n- `GET /api/v1/projects/{project_id}/claims` — list project claims\n- `POST /api/v1/projects/{project_id}/claims/{claim_id}/evidence` — attach a source chunk and proposed relation\n- `GET /api/v1/projects/{project_id}/claims/{claim_id}/evidence` — show linked passages, page provenance, and evidence counts
 
 ## Next milestones
 
 1. Authentication, project membership/RBAC, and rate limiting.
 2. PostgreSQL + Alembic schema and production persistence.
 3. PostgreSQL + Alembic migrations and production-grade persistence; current SQLite implementation is a development baseline.
-4. Evidence extraction, claim mapping, grounded literature review workflow and semantic retrieval.
+4. LLM-assisted claim extraction and grounded literature synthesis with researcher-confirmed assessments; semantic retrieval.
 5. LLM provider abstraction and durable LangGraph checkpoints.
 6. Dataset import/validation and bounded approved analysis.
 7. Manuscript editing, citation checks, DOCX/LaTeX/PDF export.
