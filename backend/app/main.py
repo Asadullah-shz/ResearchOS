@@ -86,7 +86,7 @@ def list_notes(project_id: str):
         raise HTTPException(404, "Project not found")
     return store.list_notes(project_id)
 
-@app.post(f"{settings.api_prefix}/projects/{{project_id}}/papers/upload")
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/papers/upload", status_code=201)
 async def upload_pdf(project_id: str, file: UploadFile = File(...)):
     if not store.get_project(project_id):
         raise HTTPException(404, "Project not found")
@@ -97,13 +97,57 @@ async def upload_pdf(project_id: str, file: UploadFile = File(...)):
         raise HTTPException(413, "PDF exceeds configured upload limit")
     try:
         doc = fitz.open(stream=content, filetype="pdf")
-        text = "\n\n".join(page.get_text for page in doc)
+        if doc.is_encrypted:
+            raise HTTPException(422, "Encrypted PDFs are not supported")
+        page_texts = [page.get_text("text") for page in doc]
         page_count = len(doc)
         doc.close()
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(422, "PDF could not be parsed") from exc
+    from app.pdf_ingestion import chunk_page_text, sha256_bytes
+    chunks = []
+    for page_index, page_text in enumerate(page_texts, start=1):
+        for chunk in chunk_page_text(page_index, page_text):
+            chunks.append({"page_number": chunk.page_number, "chunk_index": chunk.chunk_index,
+                           "text": chunk.text, "char_start": chunk.char_start, "char_end": chunk.char_end})
+    digest = sha256_bytes(content)
     storage = Path(settings.storage_dir) / project_id
     storage.mkdir(parents=True, exist_ok=True)
     file_id = str(uuid4())
-    (storage / f"{file_id}.pdf").write_bytes(content)
-    return {"id": file_id, "filename": file.filename, "pages": page_count, "text_chars": len(text), "extracted_text": text[:50000], "note": "Extraction preview only; indexing and page provenance are planned."}
+    file_path = storage / (file_id + ".pdf")
+    file_path.write_bytes(content)
+    try:
+        record = store.create_document(project_id, {"id": file_id, "filename": Path(file.filename).name,
+            "file_path": str(file_path), "sha256": digest, "page_count": page_count,
+            "byte_size": len(content), "status": "indexed" if chunks else "no_text"}, chunks)
+    except Exception as exc:
+        file_path.unlink(missing_ok=True)
+        if "UNIQUE constraint failed" in str(exc):
+            raise HTTPException(409, "This PDF is already uploaded to this project") from exc
+        raise
+    return {"id": record["id"], "filename": record["filename"], "pages": record["page_count"],
+            "text_chunks": len(chunks), "status": record["status"], "sha256": digest,
+            "message": "PDF stored and page-provenance chunks indexed."}
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/documents")
+def list_documents(project_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    return store.list_documents(project_id)
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/documents/{{document_id}}/chunks")
+def get_document_chunks(project_id: str, document_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    if not store.get_document(project_id, document_id):
+        raise HTTPException(404, "Document not found")
+    return store.list_document_chunks(project_id, document_id)
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/evidence/search")
+def search_project_evidence(project_id: str, q: str = Query(min_length=2, max_length=300),
+                            limit: int = Query(default=8, ge=1, le=20)):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    return store.search_chunks(project_id, q.strip(), limit)
