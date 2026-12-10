@@ -145,7 +145,7 @@ def claim_evidence_summary(project_id: str, claim_id: str) -> dict:
 def save_analysis_run(project_id: str, document_id: str, provider: str, model: str, result: dict, chunk_ids: list[str], warnings: list[str]) -> dict:
     ident, stamp = str(uuid4()), now()
     with _lock, connect() as db:
-        db.execute("INSERT INTO analysis_runs (id,project_id,document_id,provider,model,status,result_json,input_chunk_ids,warnings_json,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)", (ident, project_id, document_id, provider, model, "candidate_unreviewed", json.dumps(result), json.dumps(chunk_ids), json.dumps(warnings), stamp))
+        db.execute("INSERT INTO analysis_runs (id,project_id,document_id,provider,model,status,result_json,input_chunk_ids,warnings_json,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)", (ident, project_id, document_id, provider, model, "candidate_unreviewed", json.dumps(result), json.dumps(chunk_ids), json.dumps(warnings), stamp))
         return dict(db.execute("SELECT id,project_id,document_id,provider,model,status,input_chunk_ids,warnings_json,created_at FROM analysis_runs WHERE id=?", (ident,)).fetchone())
 
 def list_analysis_runs(project_id: str, document_id: str) -> list[dict]:
