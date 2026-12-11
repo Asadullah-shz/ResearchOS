@@ -19,3 +19,8 @@ include = ["app*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.ruff.lint]
+# Keep CI's baseline focused on correctness and undefined-name checks.
+# Expand this set as the existing codebase is brought into full style compliance.
+select = ["E4", "E7", "E9", "F"]
