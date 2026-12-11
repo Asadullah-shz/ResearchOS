@@ -3,8 +3,8 @@ from io import BytesIO
 import fitz
 from fastapi.testclient import TestClient
 
-from app.main import app
 from app import store
+from app.main import app
 from app.pdf_ingestion import chunk_page_text, sha256_bytes
 
 client = TestClient(app)
@@ -61,6 +61,18 @@ def test_duplicate_pdf_returns_conflict(monkeypatch, tmp_path):
         assert response.status_code == expected
 
 
-def test_document_chunks_are_project_scoped():
-    assert client.get("/api/v1/projects/not-found/documents").status_code == 404
-    assert client.get("/api/v1/projects/not-found/evidence/search?q=research").status_code == 404
+def test_document_and_evidence_search_are_project_scoped(monkeypatch, tmp_path):
+    monkeypatch.setattr(store.settings, "database_url", f"sqlite:///{tmp_path}/scope.db")
+    monkeypatch.setattr(store.settings, "storage_dir", str(tmp_path / "uploads"))
+    store.init_db()
+    owner = client.post("/api/v1/projects", json={"name": "Owner project"}).json()
+    other = client.post("/api/v1/projects", json={"name": "Other project"}).json()
+    pdf = make_pdf(["Private project evidence mentions secure microscopy reproducibility."])
+    uploaded = client.post(f"/api/v1/projects/{owner['id']}/papers/upload",
+        files={"file": ("private-paper.pdf", BytesIO(pdf), "application/pdf")})
+    assert uploaded.status_code == 201, uploaded.text
+    document_id = uploaded.json()["id"]
+    assert client.get(f"/api/v1/projects/{owner['id']}/documents/{document_id}/chunks").status_code == 200
+    assert client.get(f"/api/v1/projects/{other['id']}/documents/{document_id}/chunks").status_code == 404
+    leaked = client.get(f"/api/v1/projects/{other['id']}/evidence/search?q=microscopy").json()
+    assert leaked == []
