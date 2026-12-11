@@ -24,3 +24,9 @@ Copy `.env.example` to `.env`; provide required secrets and provider keys. Never
 
 ## Verification policy
 Each feature needs acceptance criteria and automated tests. Run formatting, lint, type checks, unit/integration tests, and applicable E2E checks before marking work complete. Code generation or a successful build alone is not proof of production readiness.
+
+## CI regression note — 2026-12-11
+
+The existing `Development` branch (capital D; no lowercase `development` ref exists) had a backend CI collection failure: `app.main` imports the project, paper, note, and evidence request models from `app.schemas`, but the later paper-analysis schema change had replaced that module instead of extending it. The schema module has now been reconciled so the API models and structured analysis models coexist. The push-triggered Backend CI run is the acceptance check; until it completes successfully, the regression is considered fixed in code but not yet CI-verified.
+
+Next: confirm pytest collection and the full Ruff check pass on `Development`, then continue authentication/RBAC and production PostgreSQL/Alembic work.
