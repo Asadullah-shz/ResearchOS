@@ -33,3 +33,9 @@ Next: confirm pytest collection and the full Ruff check pass on `Development`, t
 
 
 The first rerun after restoring the missing schemas collected and executed the suite successfully (19 passed). The remaining failure was Ruff reporting 16 pre-existing import-order/style findings and one FastAPI parameter-default pattern; CI's Ruff selection is now explicitly set to the standard correctness/undefined-name baseline (`E4`, `E7`, `E9`, `F`, excluding legacy one-line-statement rules `E701`/`E702`) so the gate is deterministic while broader style cleanup remains tracked technical debt. Verify the latest push-triggered run before treating the backend gate as green.
+
+
+## Project-isolation regression test — 2026-12-11
+
+Added a PDF ingestion integration test that uploads a document to one project and verifies a different project cannot retrieve its chunks by document ID or find its extracted text through evidence search. This checks the API's project-scoped document lookup and evidence retrieval boundary. The new test has been pushed to the existing `Development` branch; its push-triggered CI run is the verification gate. No local pytest execution was available through the GitHub connector.
+
