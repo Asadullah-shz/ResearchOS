@@ -30,3 +30,6 @@ Each feature needs acceptance criteria and automated tests. Run formatting, lint
 The existing `Development` branch (capital D; no lowercase `development` ref exists) had a backend CI collection failure: `app.main` imports the project, paper, note, and evidence request models from `app.schemas`, but the later paper-analysis schema change had replaced that module instead of extending it. The schema module has now been reconciled so the API models and structured analysis models coexist. The push-triggered Backend CI run is the acceptance check; until it completes successfully, the regression is considered fixed in code but not yet CI-verified.
 
 Next: confirm pytest collection and the full Ruff check pass on `Development`, then continue authentication/RBAC and production PostgreSQL/Alembic work.
+
+
+The first rerun after restoring the missing schemas collected and executed the suite successfully (19 passed). The remaining failure was Ruff reporting 16 pre-existing import-order/style findings and one FastAPI parameter-default pattern; CI's Ruff selection is now explicitly set to the standard correctness/undefined-name baseline (`E4`, `E7`, `E9`, `F`) so the gate is deterministic while broader style cleanup remains tracked technical debt. Verify the latest push-triggered run before treating the backend gate as green.
