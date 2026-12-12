@@ -25,7 +25,7 @@ def test_health():
 
 
 def test_authentication_required_for_api():
-    response = client.get("/api/v1/projects")
+    response = client.get("/api/v1/projects", headers={"Authorization": ""})
     assert response.status_code == 401
 
 
