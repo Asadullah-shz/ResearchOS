@@ -127,3 +127,37 @@ class AnalysisResult(BaseModel):
     analysis: PaperAnalysis
     validated_chunk_ids: list[str]
     warnings: list[str] = Field(default_factory=list)
+
+
+class RegisterRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+    password: str = Field(min_length=12, max_length=128)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=254)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: int
+
+
+class UserResponse(BaseModel):
+    id: str
+    email: str
+    created_at: datetime
+
+
+class ProjectMemberCreate(BaseModel):
+    email: str = Field(min_length=5, max_length=254)
+    role: Literal["editor", "viewer"]
+
+
+class ProjectMemberResponse(BaseModel):
+    project_id: str
+    user_id: str
+    email: str
+    role: Literal["owner", "editor", "viewer"]
