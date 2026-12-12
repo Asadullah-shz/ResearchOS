@@ -76,3 +76,32 @@ def test_document_and_evidence_search_are_project_scoped(monkeypatch, tmp_path):
     assert client.get(f"/api/v1/projects/{other['id']}/documents/{document_id}/chunks").status_code == 404
     leaked = client.get(f"/api/v1/projects/{other['id']}/evidence/search?q=microscopy").json()
     assert leaked == []
+
+
+def test_analysis_runs_are_project_scoped(monkeypatch, tmp_path):
+    monkeypatch.setattr(store.settings, "database_url", f"sqlite:///{tmp_path}/analysis-scope.db")
+    monkeypatch.setattr(store.settings, "storage_dir", str(tmp_path / "uploads"))
+    store.init_db()
+    owner = client.post("/api/v1/projects", json={"name": "Analysis owner"}).json()
+    other = client.post("/api/v1/projects", json={"name": "Analysis other"}).json()
+    pdf = make_pdf(["Analysis scope test passage with traceable source evidence."])
+    uploaded = client.post(
+        f"/api/v1/projects/{owner['id']}/papers/upload",
+        files={"file": ("analysis.pdf", BytesIO(pdf), "application/pdf")},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    document_id = uploaded.json()["id"]
+    chunks = store.list_document_chunks(owner["id"], document_id)
+    store.save_analysis_run(
+        owner["id"],
+        document_id,
+        "test-provider",
+        "test-model",
+        {"summary": "candidate test output"},
+        [chunk["id"] for chunk in chunks],
+        ["unreviewed test result"],
+    )
+    owner_runs = store.list_analysis_runs(owner["id"], document_id)
+    assert len(owner_runs) == 1
+    assert owner_runs[0]["status"] == "candidate_unreviewed"
+    assert store.list_analysis_runs(other["id"], document_id) == []
