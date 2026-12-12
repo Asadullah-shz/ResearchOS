@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     llm_model: str = "gpt-4.1-mini"
     llm_timeout_seconds: float = 30.0
     llm_max_output_tokens: int = 2500
+    auth_secret_key: str = "development-only-change-me"
+    auth_token_minutes: int = 60
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 settings = Settings()
