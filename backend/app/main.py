@@ -2,28 +2,92 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 import fitz
-from fastapi import FastAPI, HTTPException, UploadFile, File, Query
+from fastapi import FastAPI, HTTPException, UploadFile, File, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from app.config import settings
-from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult
+from app.auth import AuthenticationError, create_access_token, decode_access_token, hash_password, verify_password
+from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse
 from app import store
 from app.academic_search import ProviderError, search_papers
 from app.llm_analysis import analyze_with_llm, ProviderDisabled, ProviderFailure
 
 app = FastAPI(title=settings.app_name, version="0.3.0", description="ResearchOS research workspace API")
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["*"])
+
 app.on_event("startup")(store.init_db)
 
+
+@app.middleware("http")
+async def authenticate_and_authorize(request: Request, call_next):
+    path = request.url.path
+    public_paths = {settings.api_prefix + "/auth/register", settings.api_prefix + "/auth/login"}
+    if not path.startswith(settings.api_prefix + "/") or path in public_paths:
+        return await call_next(request)
+
+    authorization = request.headers.get("authorization", "")
+    if not authorization.lower().startswith("bearer "):
+        return JSONResponse(status_code=401, content={"detail": "Bearer access token required"}, headers={"WWW-Authenticate": "Bearer"})
+    try:
+        user_id = decode_access_token(authorization[7:].strip())
+    except AuthenticationError:
+        return JSONResponse(status_code=401, content={"detail": "Invalid or expired access token"}, headers={"WWW-Authenticate": "Bearer"})
+
+    request.state.user_id = user_id
+    segments = path.split("/")
+    if len(segments) > 4 and segments[3] == "projects":
+        role = store.get_membership(segments[4], user_id)
+        if role is None:
+            return JSONResponse(status_code=404, content={"detail": "Project not found"})
+        if request.method not in {"GET", "HEAD"} and role not in {"owner", "editor"}:
+            return JSONResponse(status_code=403, content={"detail": "Project editor permission required"})
+    return await call_next(request)
+
+
+
+@app.post(f"{settings.api_prefix}/auth/register", response_model=UserResponse, status_code=201)
+def register(data: RegisterRequest):
+    if store.get_user_by_email(data.email):
+        raise HTTPException(409, "An account with this email already exists")
+    try:
+        return store.create_user(data.email, hash_password(data.password))
+    except Exception as exc:
+        if "UNIQUE constraint failed" in str(exc):
+            raise HTTPException(409, "An account with this email already exists") from exc
+        raise
+
+
+@app.post(f"{settings.api_prefix}/auth/login", response_model=TokenResponse)
+def login(data: LoginRequest):
+    user = store.get_user_by_email(data.email)
+    if not user or not verify_password(data.password, user["password_hash"]):
+        raise HTTPException(401, "Invalid email or password", headers={"WWW-Authenticate": "Bearer"})
+    return {"access_token": create_access_token(user["id"]), "token_type": "bearer", "expires_in": settings.auth_token_minutes * 60}
+
+
 @app.get("/health", response_model=HealthResponse)
+
 def health(): return HealthResponse(status="ok", service=settings.app_name, timestamp=datetime.now(timezone.utc))
 
 @app.post(f"{settings.api_prefix}/projects", response_model=ProjectResponse, status_code=201)
-def create_project(data: ProjectCreate): return store.create_project(data.model_dump())
+def create_project(request: Request, data: ProjectCreate): return store.create_project(data.model_dump(), request.state.user_id)
 
 @app.get(f"{settings.api_prefix}/projects", response_model=list[ProjectResponse])
-def list_projects(): return store.list_projects()
+def list_projects(request: Request): return store.list_projects(request.state.user_id)
+
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/members", response_model=ProjectMemberResponse, status_code=201)
+def add_project_member(project_id: str, request: Request, data: ProjectMemberCreate):
+    if store.get_membership(project_id, request.state.user_id) != "owner":
+        raise HTTPException(403, "Project owner permission required")
+    member = store.add_project_member(project_id, data.email, data.role)
+    if not member:
+        raise HTTPException(404, "User account not found; ask them to register first")
+    return member
+
 
 @app.get(f"{settings.api_prefix}/projects/{{project_id}}", response_model=ProjectResponse)
+
 def get_project(project_id: str):
     project = store.get_project(project_id)
     if not project: raise HTTPException(404, "Project not found")
