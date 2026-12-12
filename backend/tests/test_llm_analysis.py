@@ -2,6 +2,7 @@ import json
 import httpx
 import pytest
 from app import store
+from app.auth import create_access_token
 from app.llm_analysis import analyze_with_llm, ProviderDisabled, ProviderFailure
 from app.schemas import PaperAnalysis
 
@@ -40,10 +41,11 @@ def test_provider_rejects_unverified_quote(monkeypatch):
 def test_analysis_endpoint_requires_document(monkeypatch, tmp_path):
     monkeypatch.setattr(store.settings, "database_url", f"sqlite:///{tmp_path}/analysis-api.db")
     store.init_db()
-    project = store.create_project({"name":"Analysis API"})
+    test_user = store.create_user("analysis-test@example.com", "not-a-real-password-hash")
+    project = store.create_project({"name":"Analysis API"}, test_user["id"])
     from fastapi.testclient import TestClient
     from app.main import app
-    client = TestClient(app)
+    client = TestClient(app, headers={"Authorization": f"Bearer {create_access_token(test_user['id'])}"})
     assert client.post(f"/api/v1/projects/{project['id']}/documents/missing/analysis", json={}).status_code == 404
 
 
