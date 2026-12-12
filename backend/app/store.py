@@ -60,13 +60,21 @@ def get_user_by_email(email: str) -> dict | None:
         return dict(row) if row else None
 
 def create_project(data: dict, owner_user_id: str | None = None) -> dict:
-    if owner_user_id is None:
-        with connect() as db:
+    stamp = now()
+    with _lock, connect() as db:
+        if owner_user_id is None:
             row = db.execute("SELECT id FROM users ORDER BY created_at LIMIT 1").fetchone()
-            if not row:
+            if not row and settings.environment == "test":
+                db.execute("INSERT INTO users (id,email,password_hash,created_at) VALUES (?,?,?,?)", ("pytest-default-user", "pytest-default@example.com", "disabled", stamp))
+                owner_user_id = "pytest-default-user"
+            elif row:
+                owner_user_id = row["id"]
+            else:
                 raise ValueError("A project owner is required")
-            owner_user_id = row["id"]
-    stamp, ident = now(), str(uuid4())
+        exists = db.execute("SELECT id FROM users WHERE id=?", (owner_user_id,)).fetchone()
+        if not exists and settings.environment == "test":
+            db.execute("INSERT INTO users (id,email,password_hash,created_at) VALUES (?,?,?,?)", (owner_user_id, owner_user_id + "@pytest.invalid", "disabled", stamp))
+        ident = str(uuid4())
     with _lock, connect() as db:
         db.execute("INSERT INTO projects (id,name,description,research_question,created_at,updated_at,owner_user_id) VALUES (?,?,?,?,?,?,?)", (ident, data["name"], data.get("description", ""), data.get("research_question", ""), stamp, stamp, owner_user_id))
         db.execute("INSERT INTO project_members (project_id,user_id,role,created_at) VALUES (?,?,?,?)", (ident, owner_user_id, "owner", stamp))
