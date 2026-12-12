@@ -22,8 +22,10 @@ def initialize_test_database(monkeypatch, tmp_path):
         str(tmp_path / "uploads"),
     )
     store.init_db()
-    test_user = store.create_user("pytest-default@example.com", hash_password("pytest-password-2026!"))
-    token = create_access_token(test_user["id"])
+    test_user_id = "pytest-default-user"
+    with store.connect() as db:
+        db.execute("INSERT INTO users (id,email,password_hash,created_at) VALUES (?,?,?,?)", (test_user_id, "pytest-default@example.com", hash_password("pytest-password-2026!"), store.now()))
+    token = create_access_token(test_user_id)
     for module in list(sys.modules.values()):
         candidate = getattr(module, "client", None)
         if isinstance(candidate, TestClient):
