@@ -15,6 +15,7 @@ def initialize_test_database(monkeypatch, tmp_path):
         "database_url",
         f"sqlite:///{tmp_path / 'researchos-test.db'}",
     )
+    monkeypatch.setattr(store.settings, "environment", "test")
     monkeypatch.setattr(
         store.settings,
         "storage_dir",
