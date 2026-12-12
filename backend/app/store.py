@@ -41,6 +41,9 @@ def init_db() -> None:
         CREATE TABLE IF NOT EXISTS analysis_runs (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE, provider TEXT NOT NULL, model TEXT NOT NULL, status TEXT NOT NULL, result_json TEXT NOT NULL, input_chunk_ids TEXT NOT NULL, warnings_json TEXT NOT NULL, created_at TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS idx_analysis_document ON analysis_runs(project_id, document_id, created_at);
         """)
+        project_columns = {row["name"] for row in db.execute("PRAGMA table_info(projects)")}
+        if "owner_user_id" not in project_columns:
+            db.execute("ALTER TABLE projects ADD COLUMN owner_user_id TEXT REFERENCES users(id)")
 
 def row_dict(row: sqlite3.Row) -> dict:
     item = dict(row)
