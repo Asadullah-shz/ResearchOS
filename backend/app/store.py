@@ -26,7 +26,9 @@ def connect() -> sqlite3.Connection:
 def init_db() -> None:
     with _lock, connect() as db:
         db.executescript("""
-        CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', research_question TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', research_question TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, owner_user_id TEXT REFERENCES users(id));
+        CREATE TABLE IF NOT EXISTS project_members (project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, role TEXT NOT NULL CHECK(role IN ('owner','editor','viewer')), created_at TEXT NOT NULL, PRIMARY KEY(project_id,user_id));
         CREATE TABLE IF NOT EXISTS papers (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, title TEXT NOT NULL, authors TEXT NOT NULL DEFAULT '[]', year INTEGER, doi TEXT, abstract TEXT NOT NULL DEFAULT '', source_url TEXT, created_at TEXT NOT NULL, UNIQUE(project_id, doi));
         CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, title TEXT NOT NULL, content TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS idx_papers_project ON papers(project_id); CREATE INDEX IF NOT EXISTS idx_notes_project ON notes(project_id);
@@ -46,14 +48,41 @@ def row_dict(row: sqlite3.Row) -> dict:
         if field in item: item[field] = json.loads(item[field])
     return item
 
-def create_project(data: dict) -> dict:
+def create_user(email: str, password_hash: str) -> dict:
     stamp, ident = now(), str(uuid4())
     with _lock, connect() as db:
-        db.execute("INSERT INTO projects VALUES (?, ?, ?, ?, ?, ?)", (ident, data["name"], data.get("description", ""), data.get("research_question", ""), stamp, stamp))
+        db.execute("INSERT INTO users (id,email,password_hash,created_at) VALUES (?,?,?,?)", (ident, email.lower(), password_hash, stamp))
+        return dict(db.execute("SELECT id,email,created_at FROM users WHERE id=?", (ident,)).fetchone())
+
+def get_user_by_email(email: str) -> dict | None:
+    with connect() as db:
+        row = db.execute("SELECT * FROM users WHERE email=? COLLATE NOCASE", (email,)).fetchone()
+        return dict(row) if row else None
+
+def create_project(data: dict, owner_user_id: str) -> dict:
+    stamp, ident = now(), str(uuid4())
+    with _lock, connect() as db:
+        db.execute("INSERT INTO projects (id,name,description,research_question,created_at,updated_at,owner_user_id) VALUES (?,?,?,?,?,?,?)", (ident, data["name"], data.get("description", ""), data.get("research_question", ""), stamp, stamp, owner_user_id))
+        db.execute("INSERT INTO project_members (project_id,user_id,role,created_at) VALUES (?,?,?,?)", (ident, owner_user_id, "owner", stamp))
         return row_dict(db.execute("SELECT * FROM projects WHERE id=?", (ident,)).fetchone())
 
-def list_projects() -> list[dict]:
-    with connect() as db: return [row_dict(r) for r in db.execute("SELECT * FROM projects ORDER BY updated_at DESC")]
+def list_projects(user_id: str) -> list[dict]:
+    with connect() as db:
+        return [row_dict(r) for r in db.execute("SELECT p.* FROM projects p JOIN project_members m ON m.project_id=p.id WHERE m.user_id=? ORDER BY p.updated_at DESC", (user_id,))]
+
+def get_membership(project_id: str, user_id: str) -> str | None:
+    with connect() as db:
+        row = db.execute("SELECT role FROM project_members WHERE project_id=? AND user_id=?", (project_id, user_id)).fetchone()
+        return row["role"] if row else None
+
+def add_project_member(project_id: str, email: str, role: str) -> dict | None:
+    user = get_user_by_email(email)
+    if not user:
+        return None
+    stamp = now()
+    with _lock, connect() as db:
+        db.execute("INSERT INTO project_members (project_id,user_id,role,created_at) VALUES (?,?,?,?) ON CONFLICT(project_id,user_id) DO UPDATE SET role=excluded.role", (project_id, user["id"], role, stamp))
+    return {"project_id": project_id, "user_id": user["id"], "email": user["email"], "role": role}
 
 def get_project(project_id: str) -> dict | None:
     with connect() as db:
