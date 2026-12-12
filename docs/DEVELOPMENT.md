@@ -46,3 +46,12 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - Tightened the Pydantic response models for persisted documents and evidence chunks: SHA-256 must be a 64-character hex digest, page count/page number are positive, chunk index and text size are nonnegative, chunk text is nonempty, and character offsets are nonnegative/positive.
 - Added parameterized schema tests for valid records and invalid metadata. These are pushed to the existing `Development` branch; the new CI run must pass before this validation is considered verified.
 - Next: implement authenticated project membership/RBAC, then production PostgreSQL + Alembic migrations. This scaffold still lacks a production authorization boundary.
+
+
+## Authentication and project membership — 2026-12-12
+
+- Added account registration and password login using PBKDF2-HMAC-SHA256 password hashes and signed, expiring bearer access tokens.
+- Protected the versioned API routes behind bearer authentication; project access is restricted to explicit project membership.
+- New projects assign the creator the owner role. Owners can add existing registered users as editors or viewers. Editors can write; viewers are read-only.
+- Added API tests for unauthenticated access, registration/login, project ownership, and cross-user isolation.
+- This is an initial application-level access-control milestone, not a complete production security review. Token secret rotation, rate limiting, account recovery, audit logging, and deployment hardening remain required. Existing SQLite projects created before this change have no membership rows and require a migration/ownership-recovery path before reuse.
