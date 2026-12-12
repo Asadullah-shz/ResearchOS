@@ -39,3 +39,10 @@ The first rerun after restoring the missing schemas collected and executed the s
 
 Added a PDF ingestion integration test that uploads a document to one project and verifies a different project cannot retrieve its chunks by document ID or find its extracted text through evidence search. This checks the API's project-scoped document lookup and evidence retrieval boundary. The new test has been pushed to the existing `Development` branch; its push-triggered CI run is the verification gate. No local pytest execution was available through the GitHub connector.
 
+
+
+## Document provenance schema validation — 2026-12-12
+
+- Tightened the Pydantic response models for persisted documents and evidence chunks: SHA-256 must be a 64-character hex digest, page count/page number are positive, chunk index and text size are nonnegative, chunk text is nonempty, and character offsets are nonnegative/positive.
+- Added parameterized schema tests for valid records and invalid metadata. These are pushed to the existing `Development` branch; the new CI run must pass before this validation is considered verified.
+- Next: implement authenticated project membership/RBAC, then production PostgreSQL + Alembic migrations. This scaffold still lacks a production authorization boundary.
