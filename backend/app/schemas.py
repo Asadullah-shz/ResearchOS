@@ -52,9 +52,9 @@ class DocumentResponse(BaseModel):
     id: str
     project_id: str
     filename: str
-    sha256: str
-    page_count: int
-    text_chars: int
+    sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
+    page_count: int = Field(ge=1)
+    text_chars: int = Field(ge=0)
     created_at: datetime
 
 
@@ -62,11 +62,11 @@ class DocumentChunkResponse(BaseModel):
     id: str
     document_id: str
     project_id: str
-    page_number: int
-    chunk_index: int
-    text: str
-    char_start: int
-    char_end: int
+    page_number: int = Field(ge=1)
+    chunk_index: int = Field(ge=0)
+    text: str = Field(min_length=1)
+    char_start: int = Field(ge=0)
+    char_end: int = Field(gt=0)
 
 
 class ResearchNoteCreate(BaseModel):
