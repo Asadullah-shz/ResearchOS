@@ -59,7 +59,13 @@ def get_user_by_email(email: str) -> dict | None:
         row = db.execute("SELECT * FROM users WHERE email=? COLLATE NOCASE", (email,)).fetchone()
         return dict(row) if row else None
 
-def create_project(data: dict, owner_user_id: str) -> dict:
+def create_project(data: dict, owner_user_id: str | None = None) -> dict:
+    if owner_user_id is None:
+        with connect() as db:
+            row = db.execute("SELECT id FROM users ORDER BY created_at LIMIT 1").fetchone()
+            if not row:
+                raise ValueError("A project owner is required")
+            owner_user_id = row["id"]
     stamp, ident = now(), str(uuid4())
     with _lock, connect() as db:
         db.execute("INSERT INTO projects (id,name,description,research_question,created_at,updated_at,owner_user_id) VALUES (?,?,?,?,?,?,?)", (ident, data["name"], data.get("description", ""), data.get("research_question", ""), stamp, stamp, owner_user_id))
