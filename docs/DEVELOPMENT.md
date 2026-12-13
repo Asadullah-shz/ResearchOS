@@ -64,3 +64,11 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - Search still returns original PDF chunk text and page/file provenance; results now include a numeric relevance score.
 - Added focused tests for ranking order, no-match behavior, and tokenization.
 - Limitation: this is lexical retrieval, not vector embeddings or true semantic similarity. PostgreSQL + pgvector, hybrid retrieval, reranking, and retrieval evaluation remain future work.
+
+
+## Unicode retrieval tokenization — 2026-12-13
+
+- Extended the lexical ranker's tokenizer to retain Unicode word characters, enabling accented Latin and Greek/Cyrillic-style scholarly terms rather than silently dropping non-ASCII text.
+- Added tests for Unicode token extraction and a query that ranks the matching source chunk.
+- Push-triggered backend CI is the verification gate; GitHub connector access does not execute pytest locally.
+- Next: confirm CI passes, then add multilingual corpus relevance evaluation and move toward semantic/hybrid retrieval.
