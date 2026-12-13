@@ -10,11 +10,11 @@ import re
 from collections import Counter
 from typing import Iterable
 
-_TOKEN_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{1,}")
+_TOKEN_RE = re.compile(r"[^\\W_][\\w-]*", re.UNICODE)
 
 
 def tokenize(text: str) -> list[str]:
-    return [token.lower() for token in _TOKEN_RE.findall(text)]
+    return [token.lower() for token in _TOKEN_RE.findall(text) if len(token) >= 2]
 
 
 def rank_chunks(query: str, chunks: Iterable[dict], limit: int = 8) -> list[dict]:
