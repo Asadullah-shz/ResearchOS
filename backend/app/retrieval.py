@@ -10,7 +10,7 @@ import re
 from collections import Counter
 from typing import Iterable
 
-_TOKEN_RE = re.compile(r"[^\\W_][\\w-]*", re.UNICODE)
+_TOKEN_RE = re.compile(r"[^\W_][\w-]*", re.UNICODE)
 
 
 def tokenize(text: str) -> list[str]:
