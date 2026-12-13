@@ -143,12 +143,17 @@ def list_document_chunks(project_id: str, document_id: str) -> list[dict]:
     with connect() as db: return [dict(r) for r in db.execute("SELECT id,document_id,page_number,chunk_index,content,char_start,char_end FROM document_chunks WHERE project_id=? AND document_id=? ORDER BY page_number,chunk_index", (project_id, document_id))]
 
 def search_chunks(project_id: str, query: str, limit: int = 8) -> list[dict]:
-    terms = [term for term in query.lower().split() if len(term) > 1][:8]
-    if not terms: return []
-    clauses = " OR ".join("LOWER(content) LIKE ?" for _ in terms)
-    params = [project_id] + ["%" + term + "%" for term in terms] + [limit]
-    sql = "SELECT c.id,c.document_id,d.filename,c.page_number,c.chunk_index,c.content,c.char_start,c.char_end FROM document_chunks c JOIN documents d ON d.id=c.document_id WHERE c.project_id=? AND (" + clauses + ") ORDER BY c.page_number,c.chunk_index LIMIT ?"
-    with connect() as db: return [dict(r) for r in db.execute(sql, params)]
+    from app.retrieval import rank_chunks, tokenize
+
+    terms = list(dict.fromkeys(tokenize(query)))[:12]
+    if not terms:
+        return []
+    clauses = " OR ".join("LOWER(c.content) LIKE ?" for _ in terms)
+    params = [project_id] + ["%" + term + "%" for term in terms]
+    sql = "SELECT c.id,c.document_id,d.filename,c.page_number,c.chunk_index,c.content,c.char_start,c.char_end FROM document_chunks c JOIN documents d ON d.id=c.document_id WHERE c.project_id=? AND (" + clauses + ")"
+    with connect() as db:
+        candidates = [dict(row) for row in db.execute(sql, params)]
+    return rank_chunks(query, candidates, limit)
 
 def create_evidence_claim(project_id: str, data: dict) -> dict:
     stamp, ident = now(), str(uuid4())
