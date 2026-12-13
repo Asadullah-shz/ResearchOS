@@ -21,3 +21,21 @@ def test_rank_chunks_returns_empty_for_no_match_or_blank_query():
 
 def test_tokenize_handles_case_and_punctuation():
     assert tokenize("Evidence-Graph, AI retrieval!") == ["evidence-graph", "ai", "retrieval"]
+
+
+def test_tokenize_preserves_unicode_academic_terms():
+    assert tokenize("Évidence, Ελληνική μεθοδολογία; análisis") == [
+        "évidence",
+        "ελληνική",
+        "μεθοδολογία",
+        "análisis",
+    ]
+
+
+def test_unicode_query_ranks_matching_source_chunk():
+    chunks = [
+        {"id": "unrelated", "content": "General discussion of results."},
+        {"id": "match", "content": "Évidence and análisis support the methodology."},
+    ]
+    ranked = rank_chunks("évidence análisis", chunks)
+    assert ranked[0]["id"] == "match"
