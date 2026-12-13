@@ -55,3 +55,12 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - New projects assign the creator the owner role. Owners can add existing registered users as editors or viewers. Editors can write; viewers are read-only.
 - Added API tests for unauthenticated access, registration/login, project ownership, and cross-user isolation.
 - This is an initial application-level access-control milestone, not a complete production security review. Token secret rotation, rate limiting, account recovery, audit logging, and deployment hardening remain required. Existing SQLite projects created before this change have no membership rows and require a migration/ownership-recovery path before reuse.
+
+
+## Evidence retrieval ranking — 2026-12-13
+
+- Replaced page-order keyword search results with a transparent BM25-style lexical relevance ranker.
+- Ranking considers term frequency, inverse document frequency, document length normalization, query-term coverage, and exact normalized phrase matches.
+- Search still returns original PDF chunk text and page/file provenance; results now include a numeric relevance score.
+- Added focused tests for ranking order, no-match behavior, and tokenization.
+- Limitation: this is lexical retrieval, not vector embeddings or true semantic similarity. PostgreSQL + pgvector, hybrid retrieval, reranking, and retrieval evaluation remain future work.
