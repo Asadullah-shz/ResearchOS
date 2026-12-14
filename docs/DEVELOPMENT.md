@@ -72,3 +72,11 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - Added tests for Unicode token extraction and a query that ranks the matching source chunk.
 - Push-triggered backend CI is the verification gate; GitHub connector access does not execute pytest locally.
 - Next: confirm CI passes, then add multilingual corpus relevance evaluation and move toward semantic/hybrid retrieval.
+
+
+## Lexical retrieval corpus-scaling pass — 2026-12-14
+
+- Reworked BM25 query-term document-frequency calculation to precompute unique terms per chunk and aggregate only terms present in the query. This removes a full scan of every chunk token list for each individual query term while preserving per-document frequency semantics.
+- Added a 1,500-chunk regression/smoke test covering result limit, best-match ordering, and deterministic tie behavior.
+- Commit `811aa62` contains the implementation; `021a987` adds the test. The push-triggered Backend CI is the verification gate; no local test execution is available from this GitHub-only run.
+- Next: inspect CI, then evaluate lexical retrieval with multilingual gold queries and build semantic/hybrid retrieval. Production PostgreSQL/Alembic, stronger auth hardening, durable workflows, and manuscript export remain major roadmap gaps.
