@@ -29,10 +29,15 @@ def rank_chunks(query: str, chunks: Iterable[dict], limit: int = 8) -> list[dict
     tokenized = [tokenize(item.get("content", "")) for item in documents]
     lengths = [len(tokens) for tokens in tokenized]
     average_length = sum(lengths) / max(len(lengths), 1)
-    document_frequency = {
-        term: sum(1 for tokens in tokenized if term in set(tokens))
-        for term in query_terms
-    }
+
+    # Count each query term once per chunk. Precomputing document frequency
+    # avoids rescanning every token list separately for every query term.
+    query_term_set = set(query_terms)
+    document_frequency = Counter(
+        term
+        for tokens in tokenized
+        for term in set(tokens).intersection(query_term_set)
+    )
 
     ranked = []
     k1, b = 1.5, 0.75
