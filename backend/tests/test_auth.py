@@ -1,3 +1,5 @@
+import pytest
+
 from app import auth
 
 
@@ -10,12 +12,8 @@ def test_access_token_round_trip_and_expiration(monkeypatch):
     assert auth.decode_access_token(token) == "researcher-123"
 
     monkeypatch.setattr(auth.time, "time", lambda: 1_061)
-    try:
+    with pytest.raises(auth.AuthenticationError):
         auth.decode_access_token(token)
-    except auth.AuthenticationError:
-        pass
-    else:
-        raise AssertionError("Expired access token was accepted")
 
 
 def test_access_token_rejects_tampered_signature(monkeypatch):
@@ -23,12 +21,8 @@ def test_access_token_rejects_tampered_signature(monkeypatch):
     token = auth.create_access_token("researcher-123")
     replacement = "A" if token[-1] != "A" else "B"
 
-    try:
+    with pytest.raises(auth.AuthenticationError):
         auth.decode_access_token(token[:-1] + replacement)
-    except auth.AuthenticationError:
-        pass
-    else:
-        raise AssertionError("Tampered access token was accepted")
 
 
 def test_password_hash_verification_and_wrong_password():
