@@ -39,3 +39,23 @@ def test_unicode_query_ranks_matching_source_chunk():
     ]
     ranked = rank_chunks("évidence análisis", chunks)
     assert ranked[0]["id"] == "match"
+
+
+def test_rank_chunks_scales_to_large_chunk_collection_and_honors_limit():
+    chunks = [
+        {"id": f"chunk-{index}", "page_number": index + 1, "chunk_index": 0,
+         "content": f"background passage number {index} about generic research"}
+        for index in range(1500)
+    ]
+    chunks.append({
+        "id": "target",
+        "page_number": 1501,
+        "chunk_index": 0,
+        "content": "unicode evidence retrieval microscopy reproducibility",
+    })
+
+    ranked = rank_chunks("evidence retrieval microscopy", chunks, limit=5)
+
+    assert len(ranked) <= 5
+    assert ranked[0]["id"] == "target"
+    assert ranked == rank_chunks("evidence retrieval microscopy", chunks, limit=5)
