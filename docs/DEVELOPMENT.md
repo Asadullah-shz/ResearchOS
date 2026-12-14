@@ -80,3 +80,11 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - Added a 1,500-chunk regression/smoke test covering result limit, best-match ordering, and deterministic tie behavior.
 - Commit `811aa62` contains the implementation; `021a987` adds the test. The push-triggered Backend CI is the verification gate; no local test execution is available from this GitHub-only run.
 - Next: inspect CI, then evaluate lexical retrieval with multilingual gold queries and build semantic/hybrid retrieval. Production PostgreSQL/Alembic, stronger auth hardening, durable workflows, and manuscript export remain major roadmap gaps.
+
+
+## Authentication token regression coverage — 2026-12-14
+
+- Added focused tests for bearer-token round-trip, expiration rejection, signature tampering rejection, and PBKDF2 password verification.
+- The tests exercise the existing auth primitives directly; they do not constitute a full security audit or validate deployment secret management.
+- Push-triggered Backend CI is the verification gate. No local pytest run was available through the GitHub connector.
+- Next: verify the new auth tests in CI, then harden production configuration by rejecting the development-only signing key outside development/test and adding auth rate limiting.
