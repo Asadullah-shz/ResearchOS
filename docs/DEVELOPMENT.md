@@ -96,3 +96,10 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - Added config tests for short and whitespace-only production secrets alongside existing default-secret rejection and valid configured-secret acceptance.
 - Push-triggered Backend CI is the verification gate; no local pytest execution was available in this GitHub connector session.
 - Next: implement bounded login/register throttling with a deployment-safe shared backend (e.g. Redis), then continue PostgreSQL/Alembic migration and authorization tests.
+
+
+## CI configuration import regression — 2026-12-15
+
+- Backend CI run [49563431845](https://github.com/Asadullah-shz/ResearchOS/actions/runs/49563431845) failed during pytest collection: app.store imports app.config.settings, but the current config module defined Settings without instantiating the module-level settings object.
+- Restored settings = Settings() at module scope so existing application modules and tests can import the configured singleton. This is a separate collection fix discovered while verifying production secret-strength tests.
+- Follow-up push CI must pass pytest and Ruff before this is considered verified.
