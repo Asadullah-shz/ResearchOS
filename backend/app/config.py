@@ -1,4 +1,6 @@
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
 
 class Settings(BaseSettings):
     app_name: str = "ResearchOS API"
@@ -15,6 +17,16 @@ class Settings(BaseSettings):
     llm_max_output_tokens: int = 2500
     auth_secret_key: str = "development-only-change-me"
     auth_token_minutes: int = 60
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-settings = Settings()
+    @model_validator(mode="after")
+    def require_non_default_secret_in_production(self) -> "Settings":
+        if (
+            self.environment.strip().lower() == "production"
+            and self.auth_secret_key == "development-only-change-me"
+        ):
+            raise ValueError(
+                "auth_secret_key must be configured with a unique secret in production"
+            )
+        return self
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
