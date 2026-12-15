@@ -88,3 +88,11 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - The tests exercise the existing auth primitives directly; they do not constitute a full security audit or validate deployment secret management.
 - Push-triggered Backend CI is the verification gate. No local pytest run was available through the GitHub connector.
 - Next: verify the new auth tests in CI, then harden production configuration by rejecting the development-only signing key outside development/test and adding auth rate limiting.
+
+
+## Production JWT signing-key minimum — 2026-12-15
+
+- Hardened production settings validation: the JWT signing key must not be the development placeholder and must contain at least 32 non-whitespace characters. Development/test configurations retain the local default for convenience.
+- Added config tests for short and whitespace-only production secrets alongside existing default-secret rejection and valid configured-secret acceptance.
+- Push-triggered Backend CI is the verification gate; no local pytest execution was available in this GitHub connector session.
+- Next: implement bounded login/register throttling with a deployment-safe shared backend (e.g. Redis), then continue PostgreSQL/Alembic migration and authorization tests.
