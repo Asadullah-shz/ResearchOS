@@ -23,3 +23,13 @@ def test_development_keeps_local_default_secret():
     settings = Settings(environment="development")
 
     assert settings.auth_secret_key == "development-only-change-me"
+
+
+def test_production_rejects_short_auth_secret():
+    with pytest.raises(ValidationError, match="at least 32 characters"):
+        Settings(environment="production", auth_secret_key="too-short")
+
+
+def test_production_rejects_whitespace_auth_secret():
+    with pytest.raises(ValidationError, match="at least 32 characters"):
+        Settings(environment="production", auth_secret_key=" " * 40)
