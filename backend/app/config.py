@@ -20,13 +20,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def require_non_default_secret_in_production(self) -> "Settings":
-        if (
-            self.environment.strip().lower() == "production"
-            and self.auth_secret_key == "development-only-change-me"
-        ):
-            raise ValueError(
-                "auth_secret_key must be configured with a unique secret in production"
-            )
+        if self.environment.strip().lower() == "production":
+            secret = self.auth_secret_key.strip()
+            if secret == "development-only-change-me" or len(secret) < 32:
+                raise ValueError(
+                    "auth_secret_key must be a unique secret of at least 32 characters in production"
+                )
         return self
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
