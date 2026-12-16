@@ -103,3 +103,10 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - Backend CI run [49563431845](https://github.com/Asadullah-shz/ResearchOS/actions/runs/49563431845) failed during pytest collection: app.store imports app.config.settings, but the current config module defined Settings without instantiating the module-level settings object.
 - Restored settings = Settings() at module scope so existing application modules and tests can import the configured singleton. This is a separate collection fix discovered while verifying production secret-strength tests.
 - Follow-up push CI must pass pytest and Ruff before this is considered verified.
+
+
+## Production secret test assertion correction — 2026-12-16
+
+- Backend CI run [49563589742](https://github.com/Asadullah-shz/ResearchOS/actions/runs/49563589742) installed dependencies and executed pytest: 45 tests passed, one failed. The sole failure was a stale regex in `test_production_rejects_default_auth_secret`: it expected the phrase "unique secret in production", while the validator correctly reports "unique secret of at least 32 characters in production".
+- Updated the assertion to match the validator's stable semantic phrase with an intervening-message wildcard. No application behavior or security policy was weakened.
+- Next: verify the corrected test and full Ruff check in the new push-triggered Backend CI run. If green, proceed with bounded authentication throttling using a shared backend rather than process-local counters.
