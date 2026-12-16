@@ -110,3 +110,10 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - Backend CI run [49563589742](https://github.com/Asadullah-shz/ResearchOS/actions/runs/49563589742) installed dependencies and executed pytest: 45 tests passed, one failed. The sole failure was a stale regex in `test_production_rejects_default_auth_secret`: it expected the phrase "unique secret in production", while the validator correctly reports "unique secret of at least 32 characters in production".
 - Updated the assertion to match the validator's stable semantic phrase with an intervening-message wildcard. No application behavior or security policy was weakened.
 - Next: verify the corrected test and full Ruff check in the new push-triggered Backend CI run. If green, proceed with bounded authentication throttling using a shared backend rather than process-local counters.
+
+
+## Production signing-key validation verification — 2026-12-16
+
+- Backend CI run [49713823015](https://github.com/Asadullah-shz/ResearchOS/actions/runs/49713823015) completed successfully on commit 6002a5825c7ceea72082a3bc083d9a0e86a95871. The test job completed both `pytest -q` and `ruff check app tests` successfully.
+- This verifies the production JWT signing-key minimum validation, its short/whitespace/default-secret tests, and the restored module-level settings singleton against the current backend suite.
+- It does not constitute a full security audit or production deployment validation. The next security task remains bounded login/registration throttling backed by a shared service (Redis), followed by PostgreSQL/Alembic persistence and migration tests.
