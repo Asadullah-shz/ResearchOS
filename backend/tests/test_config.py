@@ -6,7 +6,7 @@ from app.config import Settings
 
 
 def test_production_rejects_default_auth_secret():
-    with pytest.raises(ValidationError, match="unique secret in production"):
+    with pytest.raises(ValidationError, match="unique secret.*production"):
         Settings(environment="production")
 
 
