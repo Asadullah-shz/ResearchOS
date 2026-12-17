@@ -134,3 +134,10 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - The first code-only CI run [49967729385](https://github.com/Asadullah-shz/ResearchOS/actions/runs/49967729385) ran 45 tests and failed one existing production-settings acceptance test because its fixture did not supply the newly required PostgreSQL URL. Updated the shared production test fixture to provide a representative PostgreSQL URL.
 - The test commit run [49967732233](https://github.com/Asadullah-shz/ResearchOS/actions/runs/49967732233) passed, and documentation run [49967737320](https://github.com/Asadullah-shz/ResearchOS/actions/runs/49967737320) passed. GitHub Actions ran pytest and Ruff; no local test run was performed.
 - Next: implement actual PostgreSQL persistence and Alembic migrations before enabling production deployment; add migration and project/user isolation integration tests.
+
+
+## CORS preflight authentication regression — 2026-12-17
+
+- The API authentication middleware previously required a bearer token for every versioned API request, including browser CORS `OPTIONS` preflight requests. Browsers do not attach application bearer credentials to preflight, so this could prevent cross-origin clients from reaching otherwise authenticated endpoints.
+- OPTIONS requests now pass through to the configured CORS middleware; actual API requests remain subject to bearer authentication and project membership checks.
+- Added an API regression test asserting a preflight from the configured local frontend origin receives a successful CORS response without a bearer token. Push-triggered Backend CI is the verification gate; no local pytest execution was performed.
