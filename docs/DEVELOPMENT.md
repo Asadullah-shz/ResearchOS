@@ -117,3 +117,12 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - Backend CI run [49713823015](https://github.com/Asadullah-shz/ResearchOS/actions/runs/49713823015) completed successfully on commit 6002a5825c7ceea72082a3bc083d9a0e86a95871. The test job completed both `pytest -q` and `ruff check app tests` successfully.
 - This verifies the production JWT signing-key minimum validation, its short/whitespace/default-secret tests, and the restored module-level settings singleton against the current backend suite.
 - It does not constitute a full security audit or production deployment validation. The next security task remains bounded login/registration throttling backed by a shared service (Redis), followed by PostgreSQL/Alembic persistence and migration tests.
+
+
+## Production deployment configuration guard — 2026-12-17
+
+- Extended the fail-fast production settings validator beyond JWT signing-key strength: production now rejects SQLite URLs and wildcard CORS origins. SQLite and wildcard CORS remain available in development/test configurations.
+- Added tests for a PostgreSQL production configuration, SQLite rejection, wildcard CORS rejection, and development compatibility.
+- This is a deployment guard only; PostgreSQL-backed persistence is not implemented by this change. The application still needs SQLAlchemy/Alembic migrations, a PostgreSQL driver, and integration tests before it can be deployed against PostgreSQL.
+- CI on the existing Development branch is the verification gate. No local pytest execution was performed in this automation run.
+- Next: implement SQLAlchemy persistence and Alembic migrations behind a repository/session abstraction, then test migration upgrade/downgrade and project/user isolation against PostgreSQL.
