@@ -22,7 +22,7 @@ app.on_event("startup")(store.init_db)
 async def authenticate_and_authorize(request: Request, call_next):
     path = request.url.path
     public_paths = {settings.api_prefix + "/auth/register", settings.api_prefix + "/auth/login"}
-    if not path.startswith(settings.api_prefix + "/") or path in public_paths:
+    if request.method == "OPTIONS" or not path.startswith(settings.api_prefix + "/") or path in public_paths:
         return await call_next(request)
 
     authorization = request.headers.get("authorization", "")
