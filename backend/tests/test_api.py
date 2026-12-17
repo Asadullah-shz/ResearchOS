@@ -24,6 +24,20 @@ def test_health():
     assert response.json()["status"] == "ok"
 
 
+
+def test_cors_preflight_does_not_require_bearer_token():
+    response = client.options(
+        "/api/v1/projects",
+        headers={
+            "Authorization": "",
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+
 def test_authentication_required_for_api():
     response = client.get("/api/v1/projects", headers={"Authorization": ""})
     assert response.status_code == 401
