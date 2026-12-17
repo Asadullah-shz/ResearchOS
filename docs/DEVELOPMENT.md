@@ -126,3 +126,11 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - This is a deployment guard only; PostgreSQL-backed persistence is not implemented by this change. The application still needs SQLAlchemy/Alembic migrations, a PostgreSQL driver, and integration tests before it can be deployed against PostgreSQL.
 - CI on the existing Development branch is the verification gate. No local pytest execution was performed in this automation run.
 - Next: implement SQLAlchemy persistence and Alembic migrations behind a repository/session abstraction, then test migration upgrade/downgrade and project/user isolation against PostgreSQL.
+
+
+## Production deployment guard CI — 2026-12-17
+
+- Added production-only validation rejecting SQLite database URLs and wildcard CORS origins, while preserving the SQLite/local development defaults. The guard does not implement PostgreSQL persistence; SQLAlchemy/Alembic, a PostgreSQL driver, migrations, and integration tests remain required.
+- The first code-only CI run [49967729385](https://github.com/Asadullah-shz/ResearchOS/actions/runs/49967729385) ran 45 tests and failed one existing production-settings acceptance test because its fixture did not supply the newly required PostgreSQL URL. Updated the shared production test fixture to provide a representative PostgreSQL URL.
+- The test commit run [49967732233](https://github.com/Asadullah-shz/ResearchOS/actions/runs/49967732233) passed, and documentation run [49967737320](https://github.com/Asadullah-shz/ResearchOS/actions/runs/49967737320) passed. GitHub Actions ran pytest and Ruff; no local test run was performed.
+- Next: implement actual PostgreSQL persistence and Alembic migrations before enabling production deployment; add migration and project/user isolation integration tests.
