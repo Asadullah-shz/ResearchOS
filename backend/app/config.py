@@ -19,13 +19,25 @@ class Settings(BaseSettings):
     auth_token_minutes: int = 60
 
     @model_validator(mode="after")
-    def require_non_default_secret_in_production(self) -> "Settings":
-        if self.environment.strip().lower() == "production":
-            secret = self.auth_secret_key.strip()
-            if secret == "development-only-change-me" or len(secret) < 32:
-                raise ValueError(
-                    "auth_secret_key must be a unique secret of at least 32 characters in production"
-                )
+    def validate_production_settings(self) -> "Settings":
+        if self.environment.strip().lower() != "production":
+            return self
+
+        secret = self.auth_secret_key.strip()
+        if secret == "development-only-change-me" or len(secret) < 32:
+            raise ValueError(
+                "auth_secret_key must be a unique secret of at least 32 characters in production"
+            )
+
+        database_url = self.database_url.strip().lower()
+        if not database_url.startswith(("postgresql://", "postgresql+")):
+            raise ValueError(
+                "database_url must use PostgreSQL in production; SQLite is development-only"
+            )
+
+        if any(origin.strip() == "*" for origin in self.cors_origins):
+            raise ValueError("cors_origins must not contain a wildcard in production")
+
         return self
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
