@@ -78,7 +78,6 @@ def create_project(data: dict, owner_user_id: str | None = None) -> dict:
         if not exists and settings.environment == "test":
             db.execute("INSERT INTO users (id,email,password_hash,created_at) VALUES (?,?,?,?)", (owner_user_id, owner_user_id + "@pytest.invalid", "disabled", stamp))
         ident = str(uuid4())
-    with _lock, connect() as db:
         db.execute("INSERT INTO projects (id,name,description,research_question,created_at,updated_at,owner_user_id) VALUES (?,?,?,?,?,?,?)", (ident, data["name"], data.get("description", ""), data.get("research_question", ""), stamp, stamp, owner_user_id))
         db.execute("INSERT INTO project_members (project_id,user_id,role,created_at) VALUES (?,?,?,?)", (ident, owner_user_id, "owner", stamp))
         return row_dict(db.execute("SELECT * FROM projects WHERE id=?", (ident,)).fetchone())
