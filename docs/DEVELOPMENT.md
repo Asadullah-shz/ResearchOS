@@ -141,3 +141,12 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - The API authentication middleware previously required a bearer token for every versioned API request, including browser CORS `OPTIONS` preflight requests. Browsers do not attach application bearer credentials to preflight, so this could prevent cross-origin clients from reaching otherwise authenticated endpoints.
 - OPTIONS requests now pass through to the configured CORS middleware; actual API requests remain subject to bearer authentication and project membership checks.
 - Added an API regression test asserting a preflight from the configured local frontend origin receives a successful CORS response without a bearer token. Push-triggered Backend CI is the verification gate; no local pytest execution was performed.
+
+
+## Atomic project creation — 2026-12-18
+
+- Consolidated owner resolution, test-only fixture-user creation, project insertion, and owner-membership insertion into one SQLite connection/transaction under the existing process lock.
+- Previously the function committed a possible test user in one connection, released the lock, and inserted the project/membership in a second transaction. The revised flow prevents interleaving between owner validation and project creation and rolls back the whole operation if membership insertion fails.
+- This is a SQLite transaction-safety improvement; it does not implement PostgreSQL persistence or replace the process-local lock with cross-process coordination.
+- Push-triggered Backend CI is the verification gate; no local pytest execution was performed in this GitHub-only run.
+- Next: verify backend CI, then implement SQLAlchemy/Alembic PostgreSQL persistence and database-backed concurrency/integration tests.
