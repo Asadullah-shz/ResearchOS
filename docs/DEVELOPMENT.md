@@ -150,3 +150,11 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - This is a SQLite transaction-safety improvement; it does not implement PostgreSQL persistence or replace the process-local lock with cross-process coordination.
 - Push-triggered Backend CI is the verification gate; no local pytest execution was performed in this GitHub-only run.
 - Next: verify backend CI, then implement SQLAlchemy/Alembic PostgreSQL persistence and database-backed concurrency/integration tests.
+
+
+## JWT structure validation — 2026-12-19
+
+- Tightened bearer-token decoding to require the explicit `HS256` algorithm and `JWT` type before signature acceptance. The payload must contain a non-empty string subject, integer issue/expiry timestamps, a non-future issue time (60-second clock-skew allowance), and an expiry later than both issuance and current time.
+- Added signed-token regression tests for a correctly signed unsupported algorithm header and malformed/missing required claims. These tests complement existing expiration and tampered-signature coverage; they do not replace a full authentication security review.
+- Changes are on the existing `Development` branch. GitHub Actions Backend CI is the verification gate; no local pytest run was performed in this connector session.
+- Exact next task: verify pytest and Ruff, then implement shared-store login/registration rate limiting and PostgreSQL/Alembic persistence.
