@@ -49,14 +49,35 @@ def create_access_token(user_id: str) -> str:
 def decode_access_token(token: str) -> str:
     try:
         header, payload, signature = token.split(".")
+        header_claims = json.loads(
+            base64.urlsafe_b64decode(header + "=" * (-len(header) % 4))
+        )
+        if not isinstance(header_claims, dict) or header_claims.get("alg") != "HS256" or header_claims.get("typ") != "JWT":
+            raise AuthenticationError("Unsupported access token header")
+
         signing_input = header + "." + payload
         expected = _b64(hmac.new(settings.auth_secret_key.encode(), signing_input.encode(), hashlib.sha256).digest())
         if not hmac.compare_digest(signature, expected):
             raise AuthenticationError("Invalid access token")
+
         claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
-        if claims.get("exp", 0) <= int(time.time()) or not claims.get("sub"):
+        now = int(time.time())
+        if not isinstance(claims, dict):
             raise AuthenticationError("Access token expired or invalid")
-        return str(claims["sub"])
+        subject = claims.get("sub")
+        issued_at = claims.get("iat")
+        expires_at = claims.get("exp")
+        if (
+            not isinstance(subject, str)
+            or not subject.strip()
+            or type(issued_at) is not int
+            or type(expires_at) is not int
+            or issued_at > now + 60
+            or expires_at <= now
+            or expires_at <= issued_at
+        ):
+            raise AuthenticationError("Access token expired or invalid")
+        return subject
     except AuthenticationError:
         raise
     except Exception as exc:
