@@ -158,3 +158,11 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - Added signed-token regression tests for a correctly signed unsupported algorithm header and malformed/missing required claims. These tests complement existing expiration and tampered-signature coverage; they do not replace a full authentication security review.
 - Changes are on the existing `Development` branch. GitHub Actions Backend CI is the verification gate; no local pytest run was performed in this connector session.
 - Exact next task: verify pytest and Ruff, then implement shared-store login/registration rate limiting and PostgreSQL/Alembic persistence.
+
+
+## JWT structure hardening verification — 2026-12-19
+
+- Backend CI run [50437709057](https://github.com/Asadullah-shz/ResearchOS/actions/runs/50437709057) completed successfully on the JWT structure-validation changes. The job executed `pytest -q` and `ruff check app tests`; both steps passed.
+- The test commit run [50437706406](https://github.com/Asadullah-shz/ResearchOS/actions/runs/50437706406) and implementation run [50437704322](https://github.com/Asadullah-shz/ResearchOS/actions/runs/50437704322) also completed successfully.
+- This verifies the current JWT header/claim validation regression suite, not production readiness. PostgreSQL/Alembic persistence and shared-store auth rate limiting remain unimplemented.
+- Exact next task: add a Redis-backed rate limiter with bounded behavior and tests for login/registration, then begin the SQLAlchemy/Alembic PostgreSQL adapter and migration integration suite.
