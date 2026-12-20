@@ -176,3 +176,12 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - This reduces one account-enumeration timing signal; it does not replace shared-store rate limiting, which remains the next authentication hardening milestone.
 - Push-triggered Backend CI must pass pytest and Ruff before this change is considered verified. No local pytest run was performed in this GitHub connector session.
 - Exact next task: confirm CI, then implement bounded Redis-backed login/registration throttling and proceed with PostgreSQL/Alembic persistence.
+
+
+
+## Unknown-account login timing verification — 2026-12-20
+
+- Backend CI run [50574963344](https://github.com/Asadullah-shz/ResearchOS/actions/runs/50574963344) completed successfully on the existing `Development` branch. The test job executed `pytest -q` and `ruff check app tests`; both passed.
+- The verified change performs one PBKDF2 password verification for unknown email addresses using a process-start dummy hash, then returns the same generic 401 response used for invalid credentials. The regression test confirms the unknown-account path invokes the password verifier.
+- This mitigates one obvious password-hash timing difference but is not a constant-time guarantee and does not replace shared rate limiting, monitoring, or abuse controls.
+- Exact next task: implement a shared Redis-backed login/registration rate limiter with bounded keys, expiry, and tests for limits, reset/expiry, and Redis failure behavior. Keep the service fail-closed or use a deliberately documented fallback; do not introduce unsafe per-process counters as a production substitute. PostgreSQL/Alembic persistence remains the next major data-layer milestone.
