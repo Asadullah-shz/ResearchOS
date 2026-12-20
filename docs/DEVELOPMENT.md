@@ -166,3 +166,13 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - The test commit run [50437706406](https://github.com/Asadullah-shz/ResearchOS/actions/runs/50437706406) and implementation run [50437704322](https://github.com/Asadullah-shz/ResearchOS/actions/runs/50437704322) also completed successfully.
 - This verifies the current JWT header/claim validation regression suite, not production readiness. PostgreSQL/Alembic persistence and shared-store auth rate limiting remain unimplemented.
 - Exact next task: add a Redis-backed rate limiter with bounded behavior and tests for login/registration, then begin the SQLAlchemy/Alembic PostgreSQL adapter and migration integration suite.
+
+
+## Unknown-account login timing hardening — 2026-12-20
+
+- The login handler previously skipped PBKDF2 verification when an email address did not exist, while known accounts always performed PBKDF2. That created a measurable timing distinction that could help enumerate registered email addresses.
+- Added a process-start dummy PBKDF2 hash and now verify the supplied password against either the stored hash or the dummy hash before returning the same generic 401 response. The dummy value is not an account credential and is never used to issue a token.
+- Added an API regression test asserting unknown-account login still executes one PBKDF2-format verification and returns the generic authentication failure.
+- This reduces one account-enumeration timing signal; it does not replace shared-store rate limiting, which remains the next authentication hardening milestone.
+- Push-triggered Backend CI must pass pytest and Ruff before this change is considered verified. No local pytest run was performed in this GitHub connector session.
+- Exact next task: confirm CI, then implement bounded Redis-backed login/registration throttling and proceed with PostgreSQL/Alembic persistence.
