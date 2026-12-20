@@ -83,3 +83,24 @@ def test_user_cannot_access_another_users_project():
 def test_missing_project_returns_404():
     headers = register_and_login()
     assert client.get("/api/v1/projects/not-found", headers=headers).status_code == 404
+
+
+def test_login_verifies_dummy_hash_for_unknown_account(monkeypatch):
+    from app import main as main_module
+
+    calls = []
+
+    def record_verification(password, encoded):
+        calls.append((password, encoded))
+        return False
+
+    monkeypatch.setattr(main_module, "verify_password", record_verification)
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"email": "not-registered@example.com", "password": "wrong-password"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid email or password"
+    assert len(calls) == 1
+    assert calls[0][1].startswith("pbkdf2_sha256$310000$")
