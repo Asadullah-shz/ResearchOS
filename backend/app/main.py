@@ -57,10 +57,16 @@ def register(data: RegisterRequest):
         raise
 
 
+# Perform the same PBKDF2 work for unknown accounts to reduce email-enumeration timing signals.
+_DUMMY_PASSWORD_HASH = hash_password("researchos-dummy-login-verification")
+
+
 @app.post(f"{settings.api_prefix}/auth/login", response_model=TokenResponse)
 def login(data: LoginRequest):
     user = store.get_user_by_email(data.email)
-    if not user or not verify_password(data.password, user["password_hash"]):
+    password_hash = user["password_hash"] if user else _DUMMY_PASSWORD_HASH
+    password_valid = verify_password(data.password, password_hash)
+    if not user or not password_valid:
         raise HTTPException(401, "Invalid email or password", headers={"WWW-Authenticate": "Bearer"})
     return {"access_token": create_access_token(user["id"]), "token_type": "bearer", "expires_in": settings.auth_token_minutes * 60}
 
