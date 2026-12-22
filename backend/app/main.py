@@ -7,11 +7,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from app.config import settings
 from app.auth import AuthenticationError, create_access_token, decode_access_token, hash_password, verify_password
-from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse
+from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse, LiteratureReviewRequest, LiteratureReviewResponse
 from app import store
 from app.academic_search import ProviderError, search_papers
 from app.llm_analysis import analyze_with_llm, ProviderDisabled, ProviderFailure
 from app.rate_limit import RateLimitExceeded, RateLimiterUnavailable, check_rate_limit
+from app.literature_workflow import run_literature_review
 
 app = FastAPI(title=settings.app_name, version="0.3.0", description="ResearchOS research workspace API")
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["*"])
@@ -135,6 +136,52 @@ def list_papers(project_id: str):
 def academic_paper_search(q: str = Query(min_length=2, max_length=300), source: str = Query(default="crossref", pattern="^(crossref|openalex)$"), page: int = Query(default=1, ge=1, le=100), per_page: int = Query(default=10, ge=1, le=20)):
     try: return search_papers(source, q.strip(), page, per_page)
     except ProviderError as exc: raise HTTPException(502, str(exc)) from exc
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/literature/reviews", response_model=LiteratureReviewResponse, status_code=201)
+def create_literature_review(project_id: str, data: LiteratureReviewRequest):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    try:
+        result = run_literature_review(data.query.strip(), data.provider, data.page, data.per_page)
+    except ProviderError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    saved = store.save_workflow_run(
+        project_id,
+        "literature_discovery",
+        data.query.strip(),
+        data.provider,
+        result["status"],
+        result,
+    )
+    return {
+        "id": saved["id"],
+        "project_id": project_id,
+        "query": result["query"],
+        "provider": result["provider"],
+        "status": result["status"],
+        "summary": result["summary"],
+        "candidates": result["candidates"],
+        "warnings": result["warnings"],
+        "created_at": saved["created_at"],
+    }
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/literature/reviews")
+def list_literature_reviews(project_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    return store.list_workflow_runs(project_id, "literature_discovery")
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/literature/reviews/{{workflow_id}}")
+def get_literature_review(project_id: str, workflow_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    review = store.get_workflow_run(project_id, workflow_id)
+    if not review or review["workflow_type"] != "literature_discovery":
+        raise HTTPException(404, "Literature review workflow not found")
+    return review
+
 
 @app.post(f"{settings.api_prefix}/projects/{{project_id}}/papers/import", response_model=PaperResponse, status_code=201)
 def import_academic_paper(project_id: str, data: AcademicPaperResponse):
