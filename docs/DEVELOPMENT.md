@@ -301,3 +301,9 @@ Next: complete and verify SQLAlchemy/Alembic PostgreSQL persistence. The current
 - The React manuscript workspace now loads saved project papers and the latest manuscript revision when a project is selected.
 - Authors can attach existing project paper IDs to the current section, preserve those references in the next revision, and invoke the backend citation-ID integrity check before export.
 - The UI reports unresolved paper IDs and uncited content sections. It explicitly does not claim source-support verification.
+
+
+## Literature candidate import interaction — 2026-12-23
+
+- Added a direct action on each LangGraph discovery candidate to import its normalized provider metadata into the current project's paper library.
+- Imported candidate records can then be selected as manuscript citations. Duplicate DOI protection remains enforced by the backend.
