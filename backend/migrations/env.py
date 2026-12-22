@@ -19,7 +19,7 @@ target_metadata = None
 
 def run_migrations_offline() -> None:
     context.configure(
-        url=settings.database_url.replace("postgresql+psycopg://", "postgresql://", 1),
+        url=settings.database_url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -31,9 +31,7 @@ def run_migrations_offline() -> None:
 
 def run_migrations_online() -> None:
     configuration = config.get_section(config.config_ini_section) or {}
-    configuration["sqlalchemy.url"] = settings.database_url.replace(
-        "postgresql+psycopg://", "postgresql://", 1
-    )
+    configuration["sqlalchemy.url"] = settings.database_url
     connectable = engine_from_config(
         configuration,
         prefix="sqlalchemy.",
