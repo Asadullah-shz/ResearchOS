@@ -46,6 +46,9 @@ def init_db() -> None:
         CREATE INDEX IF NOT EXISTS idx_datasets_project ON datasets(project_id, created_at);
         CREATE TABLE IF NOT EXISTS dataset_analyses (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, dataset_id TEXT NOT NULL REFERENCES datasets(id) ON DELETE CASCADE, status TEXT NOT NULL, result_json TEXT NOT NULL, created_at TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS idx_dataset_analyses_dataset ON dataset_analyses(project_id, dataset_id, created_at);
+        CREATE TABLE IF NOT EXISTS manuscripts (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, title TEXT NOT NULL, current_version INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS manuscript_revisions (id TEXT PRIMARY KEY, manuscript_id TEXT NOT NULL REFERENCES manuscripts(id) ON DELETE CASCADE, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, version INTEGER NOT NULL, content_json TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(manuscript_id, version));
+        CREATE INDEX IF NOT EXISTS idx_manuscripts_project ON manuscripts(project_id, updated_at);
         """)
         project_columns = {row["name"] for row in db.execute("PRAGMA table_info(projects)")}
         if "owner_user_id" not in project_columns:
@@ -340,3 +343,90 @@ def list_dataset_analyses(project_id: str, dataset_id: str) -> list[dict]:
             item["result"] = json.loads(item.pop("result_json"))
             output.append(item)
         return output
+
+
+def create_manuscript(project_id: str, title: str, sections: list[dict]) -> dict:
+    ident, stamp = str(uuid4()), now()
+    content = {"title": title, "sections": sections}
+    with _lock, connect() as db:
+        db.execute(
+            "INSERT INTO manuscripts (id,project_id,title,current_version,created_at,updated_at) VALUES (?,?,?,?,?,?)",
+            (ident, project_id, title, 1, stamp, stamp),
+        )
+        db.execute(
+            "INSERT INTO manuscript_revisions (id,manuscript_id,project_id,version,content_json,created_at) VALUES (?,?,?,?,?,?)",
+            (str(uuid4()), ident, project_id, 1, json.dumps(content), stamp),
+        )
+    return {"id": ident, "project_id": project_id, "title": title, "version": 1, "sections": sections, "created_at": stamp, "updated_at": stamp}
+
+
+def get_manuscript(project_id: str, manuscript_id: str) -> dict | None:
+    with connect() as db:
+        row = db.execute(
+            "SELECT * FROM manuscripts WHERE id=? AND project_id=?",
+            (manuscript_id, project_id),
+        ).fetchone()
+        if not row:
+            return None
+        revision = db.execute(
+            "SELECT content_json FROM manuscript_revisions WHERE manuscript_id=? AND version=?",
+            (manuscript_id, row["current_version"]),
+        ).fetchone()
+        content = json.loads(revision["content_json"]) if revision else {"title": row["title"], "sections": []}
+        return {
+            "id": row["id"],
+            "project_id": row["project_id"],
+            "title": row["title"],
+            "version": row["current_version"],
+            "sections": content.get("sections", []),
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
+
+def list_manuscripts(project_id: str) -> list[dict]:
+    with connect() as db:
+        rows = db.execute(
+            "SELECT * FROM manuscripts WHERE project_id=? ORDER BY updated_at DESC",
+            (project_id,),
+        )
+        output = []
+        for row in rows:
+            revision = db.execute(
+                "SELECT content_json FROM manuscript_revisions WHERE manuscript_id=? AND version=?",
+                (row["id"], row["current_version"]),
+            ).fetchone()
+            content = json.loads(revision["content_json"]) if revision else {"sections": []}
+            output.append({
+                "id": row["id"],
+                "project_id": row["project_id"],
+                "title": row["title"],
+                "version": row["current_version"],
+                "sections": content.get("sections", []),
+                "created_at": row["created_at"],
+                "updated_at": row["updated_at"],
+            })
+        return output
+
+
+def update_manuscript(project_id: str, manuscript_id: str, title: str, sections: list[dict], expected_version: int) -> dict:
+    stamp = now()
+    with _lock, connect() as db:
+        row = db.execute(
+            "SELECT current_version FROM manuscripts WHERE id=? AND project_id=?",
+            (manuscript_id, project_id),
+        ).fetchone()
+        if not row:
+            return {}
+        if row["current_version"] != expected_version:
+            raise ValueError("Manuscript version conflict; fetch the latest revision before updating")
+        next_version = expected_version + 1
+        db.execute(
+            "UPDATE manuscripts SET title=?,current_version=?,updated_at=? WHERE id=? AND project_id=?",
+            (title, next_version, stamp, manuscript_id, project_id),
+        )
+        db.execute(
+            "INSERT INTO manuscript_revisions (id,manuscript_id,project_id,version,content_json,created_at) VALUES (?,?,?,?,?,?)",
+            (str(uuid4()), manuscript_id, project_id, next_version, json.dumps({"title": title, "sections": sections}), stamp),
+        )
+    return get_manuscript(project_id, manuscript_id)
