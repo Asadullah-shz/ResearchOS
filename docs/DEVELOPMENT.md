@@ -202,3 +202,16 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - Added regression tests for malformed salt and digest encodings while retaining the existing iteration and length bounds.
 - Commits: `73c89bd` (implementation), `2c63eb1` (tests). The push-triggered Backend CI run is the verification gate; no local test execution was available in this GitHub-only session.
 - Exact next task: verify pytest/Ruff, then implement shared Redis-backed authentication throttling and PostgreSQL/Alembic persistence.
+
+
+## Shared authentication rate limiting — 2026-12-23
+
+- Added a Redis-backed fixed-window limiter for public registration and login endpoints. Redis Lua performs INCR + first-write expiry atomically, so limits are shared across API workers rather than held in process memory.
+- Registration is limited to 3 attempts per 15-minute identity window; login is limited to 5. Identity keys combine client IP and normalized email, then hash the value before storage.
+- The API returns HTTP 429 with Retry-After when a limit is exceeded. Redis outages fail closed with HTTP 503; the API does not silently disable throttling.
+- Added Redis to Docker Compose with persistent storage, health checks, and API startup dependency. Added REDIS_URL configuration and the redis-py dependency.
+- Added unit tests for allowed requests, exceeded limits, scope isolation, identity hashing, invalid configuration, and Redis outage behavior.
+- CI is the verification gate for this branch; no test execution is claimed until the push-triggered run completes.
+- Remaining security work: distributed abuse controls for password reset/recovery when implemented, proxy-aware trusted client IP handling, operational Redis ACL/TLS/secrets, and monitoring.
+
+Next: complete and verify SQLAlchemy/Alembic PostgreSQL persistence. The current application data store still uses SQLite and must not be described as production-ready.
