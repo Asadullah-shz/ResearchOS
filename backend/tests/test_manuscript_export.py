@@ -1,5 +1,5 @@
 from docx import Document
-from pypdf import PdfReader
+import fitz
 
 from app.manuscript_export import export_manuscript
 
@@ -54,6 +54,8 @@ def test_latex_export_contains_citation_and_bibliography(tmp_path):
 def test_pdf_export_contains_manuscript_content(tmp_path):
     manuscript, papers = sample()
     path = export_manuscript(manuscript, papers, "pdf", str(tmp_path / "paper.pdf"))
-    text = "\n".join(page.extract_text() or "" for page in PdfReader(path).pages)
+    document = fitz.open(path)
+    text = "\n".join(page.get_text() for page in document)
+    document.close()
     assert "Evidence-Based Research" in text
     assert "A Relevant Study" in text
