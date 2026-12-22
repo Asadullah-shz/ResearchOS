@@ -55,3 +55,14 @@ def test_rate_limit_fails_closed_when_redis_is_unavailable():
 
     with pytest.raises(RateLimiterUnavailable):
         check_rate_limit("login", "192.0.2.3:user@example.com", limit=5, window_seconds=900, client=UnavailableRedis())
+
+
+def test_rate_limit_wraps_invalid_redis_client_configuration(monkeypatch):
+    import app.rate_limit as rate_limit
+
+    def invalid_client():
+        raise ValueError("invalid Redis URL")
+
+    monkeypatch.setattr(rate_limit, "_redis_client", invalid_client)
+    with pytest.raises(RateLimiterUnavailable):
+        check_rate_limit("login", "192.0.2.4:user@example.com", limit=5, window_seconds=900)
