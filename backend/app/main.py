@@ -11,6 +11,7 @@ from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCre
 from app import store
 from app.academic_search import ProviderError, search_papers
 from app.llm_analysis import analyze_with_llm, ProviderDisabled, ProviderFailure
+from app.rate_limit import RateLimitExceeded, RateLimiterUnavailable, check_rate_limit
 
 app = FastAPI(title=settings.app_name, version="0.3.0", description="ResearchOS research workspace API")
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["*"])
@@ -45,8 +46,20 @@ async def authenticate_and_authorize(request: Request, call_next):
 
 
 
+def enforce_auth_rate_limit(action: str, request: Request, email: str) -> None:
+    client_ip = request.client.host if request.client else "unknown"
+    try:
+        check_rate_limit(action, f"{client_ip}:{email.strip().lower()}", limit=5 if action == "login" else 3, window_seconds=900)
+    except RateLimitExceeded as exc:
+        raise HTTPException(429, "Too many authentication attempts; try again later", headers={"Retry-After": "900"}) from exc
+    except RateLimiterUnavailable as exc:
+        # Fail closed: authentication must not silently lose its abuse controls.
+        raise HTTPException(503, "Authentication temporarily unavailable") from exc
+
+
 @app.post(f"{settings.api_prefix}/auth/register", response_model=UserResponse, status_code=201)
-def register(data: RegisterRequest):
+def register(data: RegisterRequest, request: Request):
+    enforce_auth_rate_limit("register", request, data.email)
     if store.get_user_by_email(data.email):
         raise HTTPException(409, "An account with this email already exists")
     try:
@@ -62,7 +75,8 @@ _DUMMY_PASSWORD_HASH = hash_password("researchos-dummy-login-verification")
 
 
 @app.post(f"{settings.api_prefix}/auth/login", response_model=TokenResponse)
-def login(data: LoginRequest):
+def login(data: LoginRequest, request: Request):
+    enforce_auth_rate_limit("login", request, data.email)
     user = store.get_user_by_email(data.email)
     password_hash = user["password_hash"] if user else _DUMMY_PASSWORD_HASH
     password_valid = verify_password(data.password, password_hash)
