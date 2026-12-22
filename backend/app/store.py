@@ -40,6 +40,8 @@ def init_db() -> None:
         CREATE INDEX IF NOT EXISTS idx_claims_project ON evidence_claims(project_id); CREATE INDEX IF NOT EXISTS idx_claim_evidence_claim ON claim_evidence(claim_id);
         CREATE TABLE IF NOT EXISTS analysis_runs (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE, provider TEXT NOT NULL, model TEXT NOT NULL, status TEXT NOT NULL, result_json TEXT NOT NULL, input_chunk_ids TEXT NOT NULL, warnings_json TEXT NOT NULL, created_at TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS idx_analysis_document ON analysis_runs(project_id, document_id, created_at);
+        CREATE TABLE IF NOT EXISTS workflow_runs (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, workflow_type TEXT NOT NULL, query TEXT NOT NULL, provider TEXT NOT NULL, status TEXT NOT NULL, result_json TEXT NOT NULL, created_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_workflow_runs_project ON workflow_runs(project_id, created_at);
         """)
         project_columns = {row["name"] for row in db.execute("PRAGMA table_info(projects)")}
         if "owner_user_id" not in project_columns:
@@ -207,3 +209,55 @@ def list_analysis_runs(project_id: str, document_id: str) -> list[dict]:
             for key in ("result_json", "input_chunk_ids", "warnings_json"): item[key] = json.loads(item[key])
             output.append(item)
         return output
+
+
+def save_workflow_run(project_id: str, workflow_type: str, query: str, provider: str, status: str, result: dict) -> dict:
+    ident, stamp = str(uuid4()), now()
+    with _lock, connect() as db:
+        db.execute(
+            "INSERT INTO workflow_runs (id,project_id,workflow_type,query,provider,status,result_json,created_at) VALUES (?,?,?,?,?,?,?,?)",
+            (ident, project_id, workflow_type, query, provider, status, json.dumps(result), stamp),
+        )
+        return {
+            "id": ident,
+            "project_id": project_id,
+            "workflow_type": workflow_type,
+            "query": query,
+            "provider": provider,
+            "status": status,
+            "result": result,
+            "created_at": stamp,
+        }
+
+
+def list_workflow_runs(project_id: str, workflow_type: str | None = None) -> list[dict]:
+    with connect() as db:
+        if workflow_type:
+            rows = db.execute(
+                "SELECT * FROM workflow_runs WHERE project_id=? AND workflow_type=? ORDER BY created_at DESC",
+                (project_id, workflow_type),
+            )
+        else:
+            rows = db.execute(
+                "SELECT * FROM workflow_runs WHERE project_id=? ORDER BY created_at DESC",
+                (project_id,),
+            )
+        output = []
+        for row in rows:
+            item = dict(row)
+            item["result"] = json.loads(item.pop("result_json"))
+            output.append(item)
+        return output
+
+
+def get_workflow_run(project_id: str, workflow_id: str) -> dict | None:
+    with connect() as db:
+        row = db.execute(
+            "SELECT * FROM workflow_runs WHERE id=? AND project_id=?",
+            (workflow_id, project_id),
+        ).fetchone()
+        if not row:
+            return None
+        item = dict(row)
+        item["result"] = json.loads(item.pop("result_json"))
+        return item
