@@ -58,6 +58,16 @@ def connect():
     return db
 
 def init_db() -> None:
+    if settings.environment.strip().lower() == "production":
+        with connect() as db:
+            try:
+                migration = db.execute("SELECT version_num FROM alembic_version").fetchone()
+            except Exception as exc:
+                raise RuntimeError("Production database is not migrated; run 'alembic upgrade head' before starting ResearchOS") from exc
+            if not migration:
+                raise RuntimeError("Production database has no Alembic revision; run 'alembic upgrade head' before starting ResearchOS")
+        return
+
     with _lock, connect() as db:
         db.executescript("""
         CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
