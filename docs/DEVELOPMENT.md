@@ -286,3 +286,11 @@ Next: complete and verify SQLAlchemy/Alembic PostgreSQL persistence. The current
 - Access tokens are held in sessionStorage for the active browser session. The API base URL is configurable through `VITE_API_URL`.
 - Added a frontend Docker Compose service and a Node 22 TypeScript/Vite production build step to Backend CI.
 - This is a functional MVP workspace, not the finished product UI. Remaining: manuscript library/history loading, citation selection UI, evidence graph visualization, workflow job progress, accessibility/E2E coverage, deployment-grade static hosting, and visual regression tests.
+
+
+## Frontend evidence-to-claim workflow — 2026-12-23
+
+- Added project-scoped evidence search to the PDF workspace, displaying source filename, page, excerpt, and lexical relevance score.
+- Added claim creation and candidate-support linking from a retrieved source chunk. The UI labels the relation as candidate and retains the researcher-review requirement.
+- This closes the basic researcher interaction loop from PDF ingestion to retrieval to claim/evidence association.
+- Remaining: display claim assessment summaries, allow supports/contradicts/qualifies relation selection, and provide researcher assessment controls.
