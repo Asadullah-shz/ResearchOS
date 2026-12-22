@@ -227,3 +227,14 @@ Next: complete and verify SQLAlchemy/Alembic PostgreSQL persistence. The current
 - Added tests for DOI deduplication, relevance ordering, empty results, API persistence, and cross-project isolation.
 - CI must pass before this workflow is considered verified.
 - Remaining orchestration work: durable LangGraph checkpoint backend, async job execution, cancellation/retry controls, cost/time budgets, human approval transitions, and formal review protocol support.
+
+
+## CSV dataset ingestion — 2026-12-23
+
+- Added bounded UTF-8 CSV parsing with configurable upload-size cap, 100,000-row and 200-column limits, unique/non-empty header checks, malformed-row rejection, and empty-file rejection.
+- Added conservative per-column inference for integer, number, boolean, date, string, and unknown values. Missing-value counts and bounded sample values are included; inference is explicitly advisory.
+- Added SHA-256 fingerprints and project-scoped duplicate protection. Raw files are stored under generated IDs rather than user-provided paths; database metadata stores the inferred schema.
+- Added authenticated project-scoped upload, list, and detail endpoints. Cross-project dataset access returns not found.
+- Added tests for parsing/inference, invalid encodings, duplicate headers, malformed rows, row limits, upload metadata, duplicate uploads, file types, and project isolation.
+- Current limitation: this milestone registers and profiles datasets; it does not yet run statistical analyses or persist versioned experiment results. Dataset files remain on local volume storage, not object storage.
+- CI must pass before this milestone is considered verified.
