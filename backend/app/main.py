@@ -4,10 +4,10 @@ from uuid import uuid4
 import fitz
 from fastapi import FastAPI, HTTPException, UploadFile, File, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
 from app.config import settings
 from app.auth import AuthenticationError, create_access_token, decode_access_token, hash_password, verify_password
-from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse, LiteratureReviewRequest, LiteratureReviewResponse, DatasetResponse, DatasetAnalysisRequest, DatasetAnalysisResponse
+from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse, LiteratureReviewRequest, LiteratureReviewResponse, DatasetResponse, DatasetAnalysisRequest, DatasetAnalysisResponse, ManuscriptCreate, ManuscriptUpdate, ManuscriptResponse, ManuscriptExportRequest
 from app import store
 from app.academic_search import ProviderError, search_papers
 from app.llm_analysis import analyze_with_llm, ProviderDisabled, ProviderFailure
@@ -15,6 +15,7 @@ from app.rate_limit import RateLimitExceeded, RateLimiterUnavailable, check_rate
 from app.literature_workflow import run_literature_review
 from app.dataset_ingestion import DatasetValidationError, infer_csv_schema
 from app.dataset_analysis import analyze_dataset_file
+from app.manuscript_export import export_manuscript
 import hashlib
 
 app = FastAPI(title=settings.app_name, version="0.3.0", description="ResearchOS research workspace API")
@@ -162,6 +163,110 @@ def list_dataset_analyses(project_id: str, dataset_id: str):
     if not store.get_dataset(project_id, dataset_id):
         raise HTTPException(404, "Dataset not found")
     return store.list_dataset_analyses(project_id, dataset_id)
+
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/manuscripts", response_model=ManuscriptResponse, status_code=201)
+def create_manuscript(project_id: str, data: ManuscriptCreate):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    sections = [section.model_dump() for section in data.sections]
+    return store.create_manuscript(project_id, data.title, sections)
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/manuscripts", response_model=list[ManuscriptResponse])
+def list_manuscripts(project_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    return store.list_manuscripts(project_id)
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/manuscripts/{{manuscript_id}}", response_model=ManuscriptResponse)
+def get_manuscript(project_id: str, manuscript_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    manuscript = store.get_manuscript(project_id, manuscript_id)
+    if not manuscript:
+        raise HTTPException(404, "Manuscript not found")
+    return manuscript
+
+
+@app.put(f"{settings.api_prefix}/projects/{{project_id}}/manuscripts/{{manuscript_id}}", response_model=ManuscriptResponse)
+def update_manuscript(project_id: str, manuscript_id: str, data: ManuscriptUpdate):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    sections = [section.model_dump() for section in data.sections]
+    try:
+        manuscript = store.update_manuscript(project_id, manuscript_id, data.title, sections, data.expected_version)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    if not manuscript:
+        raise HTTPException(404, "Manuscript not found")
+    return manuscript
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/manuscripts/{{manuscript_id}}/integrity")
+def validate_manuscript_integrity(project_id: str, manuscript_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    manuscript = store.get_manuscript(project_id, manuscript_id)
+    if not manuscript:
+        raise HTTPException(404, "Manuscript not found")
+    papers = store.list_papers(project_id)
+    known_ids = {paper["id"] for paper in papers}
+    cited_ids = {
+        citation
+        for section in manuscript["sections"]
+        for citation in section.get("citations", [])
+    }
+    unknown_ids = sorted(cited_ids - known_ids)
+    uncited_sections = [
+        section["heading"]
+        for section in manuscript["sections"]
+        if section.get("body", "").strip() and not section.get("citations")
+    ]
+    return {
+        "manuscript_id": manuscript_id,
+        "version": manuscript["version"],
+        "valid": not unknown_ids,
+        "unknown_citation_ids": unknown_ids,
+        "uncited_content_sections": uncited_sections,
+        "warnings": [
+            "Citation existence checks do not verify that a source supports the associated text.",
+            "Uncited sections are flagged for researcher review; they are not automatically considered incorrect.",
+        ],
+    }
+
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/manuscripts/{{manuscript_id}}/export")
+def export_manuscript_file(project_id: str, manuscript_id: str, data: ManuscriptExportRequest):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    manuscript = store.get_manuscript(project_id, manuscript_id)
+    if not manuscript:
+        raise HTTPException(404, "Manuscript not found")
+    if manuscript["version"] != data.expected_version:
+        raise HTTPException(409, "Manuscript version changed; fetch the latest revision before exporting")
+    papers = store.list_papers(project_id)
+    known_ids = {paper["id"] for paper in papers}
+    cited_ids = {
+        citation
+        for section in manuscript["sections"]
+        for citation in section.get("citations", [])
+    }
+    unknown_ids = sorted(cited_ids - known_ids)
+    if unknown_ids:
+        raise HTTPException(422, {"detail": "Manuscript contains unknown project paper IDs", "unknown_citation_ids": unknown_ids})
+    export_dir = Path(settings.storage_dir) / project_id / "exports"
+    export_dir.mkdir(parents=True, exist_ok=True)
+    export_id = str(uuid4())
+    path = export_dir / f"{export_id}.{data.format}"
+    export_manuscript(manuscript, papers, data.format, str(path))
+    media_types = {
+        "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "latex": "application/x-tex",
+        "pdf": "application/pdf",
+    }
+    return FileResponse(path, media_type=media_types[data.format], filename=f"researchos-manuscript-v{manuscript['version']}.{data.format}")
 
 
 @app.post(f"{settings.api_prefix}/projects/{{project_id}}/datasets/upload", response_model=DatasetResponse, status_code=201)
