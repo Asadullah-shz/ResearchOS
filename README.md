@@ -2,7 +2,7 @@
 
 An evidence-grounded AI research workspace. ResearchOS aims to help researchers manage projects, discover and analyze literature, track claims and evidence, work with datasets, and draft exportable manuscripts.
 
-> **Status: active backend development.** The backend currently includes project and paper APIs, academic metadata search/import, PDF ingestion with page provenance, lexical evidence retrieval, candidate LLM paper analysis, claim/evidence tracking, JWT authentication, project membership, and Redis-backed authentication throttling. It is not yet a complete research product or production-ready.
+> **Status: active MVP development.** ResearchOS now has an authenticated React workspace and a growing backend for literature discovery, source evidence, dataset profiling, and revisioned manuscript exports. Core multi-agent synthesis, semantic retrieval, advanced statistical workflows, and production deployment hardening remain unfinished.
 
 ## Current backend features
 
@@ -14,6 +14,7 @@ An evidence-grounded AI research workspace. ResearchOS aims to help researchers 
 - Deterministic exploratory data analysis with persisted numeric descriptive statistics, categorical frequency summaries, row bounds, and explicit scientific-interpretation warnings.
 - Revisioned manuscript workspace with optimistic concurrency, project-paper citation ID validation, and DOCX, LaTeX, and PDF export.
 - SQLite local/test persistence and a PostgreSQL runtime adapter; Alembic migrations define the production schema, Docker Compose provisions PostgreSQL and Redis, and CI exercises migration plus PostgreSQL CRUD.
+- React/TypeScript workspace with sign-in, project management, literature discovery, paper search/import, PDF upload, evidence-to-claim linking, CSV upload/EDA, and manuscript editing/export.
 - SQLite persistence for research projects, paper metadata, and project notes.
 - Project create/list/get foundation.
 - Paper metadata create/list with DOI uniqueness per project.
@@ -48,6 +49,7 @@ Docker Compose starts the React web app, API, PostgreSQL, and Redis services. Th
 docker compose up --build
 ```
 
+Web app: http://localhost:5173
 API: http://localhost:8000
 OpenAPI docs: http://localhost:8000/docs
 
@@ -73,6 +75,20 @@ The Vite app defaults to `http://localhost:5173` and uses `VITE_API_URL` to loca
 - `POST /api/v1/projects/{project_id}/papers/import` — save normalized search result; duplicate DOI returns 409
 - `POST /api/v1/projects/{project_id}/notes`
 - `GET /api/v1/projects/{project_id}/notes`
+- `POST /api/v1/projects/{project_id}/literature/reviews` — run and persist LangGraph literature discovery
+- `GET /api/v1/projects/{project_id}/literature/reviews` — list literature workflows
+- `GET /api/v1/projects/{project_id}/literature/reviews/{workflow_id}` — retrieve a saved workflow
+- `POST /api/v1/projects/{project_id}/datasets/upload` — validate and register a CSV dataset
+- `GET /api/v1/projects/{project_id}/datasets` — list dataset metadata and inferred schemas
+- `GET /api/v1/projects/{project_id}/datasets/{dataset_id}` — retrieve dataset metadata
+- `POST /api/v1/projects/{project_id}/datasets/{dataset_id}/analysis` — run descriptive EDA
+- `GET /api/v1/projects/{project_id}/datasets/{dataset_id}/analysis` — retrieve saved EDA runs
+- `POST /api/v1/projects/{project_id}/manuscripts` — create a revisioned manuscript
+- `GET /api/v1/projects/{project_id}/manuscripts` — list manuscripts
+- `GET /api/v1/projects/{project_id}/manuscripts/{manuscript_id}` — retrieve a manuscript
+- `PUT /api/v1/projects/{project_id}/manuscripts/{manuscript_id}` — save a new manuscript revision
+- `GET /api/v1/projects/{project_id}/manuscripts/{manuscript_id}/integrity` — validate project paper IDs
+- `POST /api/v1/projects/{project_id}/manuscripts/{manuscript_id}/export` — export DOCX, LaTeX, or PDF
 - `POST /api/v1/projects/{project_id}/papers/upload` — store a PDF and create page-provenance chunks\n- `GET /api/v1/projects/{project_id}/documents` — list uploaded document metadata\n- `GET /api/v1/projects/{project_id}/documents/{document_id}/chunks` — inspect extracted chunks with page/offset provenance\n- `GET /api/v1/projects/{project_id}/evidence/search?q=methods&limit=8` — bounded lexical search across project PDF chunks\n- `POST /api/v1/projects/{project_id}/claims` — create a research claim or hypothesis\n- `GET /api/v1/projects/{project_id}/claims` — list project claims\n- `POST /api/v1/projects/{project_id}/claims/{claim_id}/evidence` — attach a source chunk and proposed relation\n- `GET /api/v1/projects/{project_id}/claims/{claim_id}/evidence` — show linked passages, page provenance, and evidence counts\n- `POST /api/v1/projects/{project_id}/documents/{document_id}/analysis` — optionally analyze up to 60 stored chunks; returns 503 when provider key is not configured\n- `GET /api/v1/projects/{project_id}/documents/{document_id}/analysis` — list persisted candidate analyses
 
 ## Next milestones
@@ -82,9 +98,9 @@ The Vite app defaults to `http://localhost:5173` and uses `VITE_API_URL` to loca
 3. pgvector embeddings, hybrid semantic retrieval, reranking, and evaluation.
 4. LLM-assisted claim extraction and grounded literature synthesis with researcher-confirmed assessments.
 5. Extend the initial LangGraph literature-discovery pipeline into durable workflows with checkpoints, retries, cancellation, and human approval.
-6. Dataset import/validation and bounded approved analysis.
+6. Dataset versioning, approved statistical test plans, reproducible execution, and experiment tracking.
 7. Extend manuscript editing with rich formatting, citation styles, source-to-claim support checks, and export validation.
-8. React/TypeScript frontend, end-to-end evaluation, backups, monitoring, and deployment.
+8. Frontend E2E/accessibility tests, workflow progress UI, backups, monitoring, and deployment.
 
 See [docs/PRD.md](docs/PRD.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
