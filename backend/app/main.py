@@ -19,7 +19,7 @@ from app.manuscript_export import export_manuscript
 import hashlib
 
 app = FastAPI(title=settings.app_name, version="0.3.0", description="ResearchOS research workspace API")
-app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False, allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"], allow_headers=["*"])
 
 app.on_event("startup")(store.init_db)
 
