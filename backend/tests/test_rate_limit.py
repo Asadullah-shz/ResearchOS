@@ -1,4 +1,7 @@
-from app.rate_limit import RateLimitExceeded, check_rate_limit
+import pytest
+from redis.exceptions import RedisError
+
+from app.rate_limit import RateLimitExceeded, RateLimiterUnavailable, check_rate_limit
 
 
 class FakeRedis:
@@ -43,3 +46,12 @@ def test_rate_limit_rejects_invalid_configuration():
         pass
     else:
         raise AssertionError("Expected invalid identity to be rejected")
+
+
+def test_rate_limit_fails_closed_when_redis_is_unavailable():
+    class UnavailableRedis:
+        def eval(self, *args):
+            raise RedisError("connection refused")
+
+    with pytest.raises(RateLimiterUnavailable):
+        check_rate_limit("login", "192.0.2.3:user@example.com", limit=5, window_seconds=900, client=UnavailableRedis())
