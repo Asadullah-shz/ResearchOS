@@ -9,6 +9,22 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: researchos
+          POSTGRES_USER: researchos
+          POSTGRES_PASSWORD: researchos
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U researchos -d researchos"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      RESEARCHOS_TEST_POSTGRES_URL: postgresql://researchos:researchos@localhost:5432/researchos
     defaults:
       run:
         working-directory: backend
