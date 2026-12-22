@@ -71,6 +71,27 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
+  useEffect(() => {
+    if (!token || !projectId) return;
+    let active = true;
+    api<Manuscript[]>("/projects/" + projectId + "/manuscripts", token)
+      .then((items) => {
+        if (!active) return;
+        const latest = items[0] || null;
+        setManuscript(latest);
+        if (latest) {
+          setManuscriptTitle(latest.title);
+          const firstSection = latest.sections[0];
+          if (firstSection) {
+            setHeading(firstSection.heading);
+            setBody(firstSection.body);
+          }
+        }
+      })
+      .catch((reason: Error) => { if (active) setError(reason.message); });
+    return () => { active = false; };
+  }, [token, projectId]);
+
   async function authenticate(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError("");
     try {
