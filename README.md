@@ -48,7 +48,7 @@ uvicorn app.main:app --reload
 
 Open http://localhost:8000/docs or check http://localhost:8000/health.
 
-Copy the root `.env.example` to `.env` for configuration. Never commit secrets, private PDFs, or research datasets.
+When running the backend from `backend/`, copy the root `.env.example` to `backend/.env` for configuration. Never commit secrets, private PDFs, or research datasets.
 
 ## Run with Docker
 
