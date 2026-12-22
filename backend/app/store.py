@@ -44,6 +44,8 @@ def init_db() -> None:
         CREATE INDEX IF NOT EXISTS idx_workflow_runs_project ON workflow_runs(project_id, created_at);
         CREATE TABLE IF NOT EXISTS datasets (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, filename TEXT NOT NULL, file_path TEXT NOT NULL, sha256 TEXT NOT NULL, byte_size INTEGER NOT NULL, row_count INTEGER NOT NULL, column_count INTEGER NOT NULL, schema_json TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(project_id, sha256));
         CREATE INDEX IF NOT EXISTS idx_datasets_project ON datasets(project_id, created_at);
+        CREATE TABLE IF NOT EXISTS dataset_analyses (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, dataset_id TEXT NOT NULL REFERENCES datasets(id) ON DELETE CASCADE, status TEXT NOT NULL, result_json TEXT NOT NULL, created_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_dataset_analyses_dataset ON dataset_analyses(project_id, dataset_id, created_at);
         """)
         project_columns = {row["name"] for row in db.execute("PRAGMA table_info(projects)")}
         if "owner_user_id" not in project_columns:
@@ -298,7 +300,7 @@ def list_datasets(project_id: str) -> list[dict]:
 def get_dataset(project_id: str, dataset_id: str) -> dict | None:
     with connect() as db:
         row = db.execute(
-            "SELECT id,project_id,filename,sha256,byte_size,row_count,column_count,schema_json,created_at FROM datasets WHERE id=? AND project_id=?",
+            "SELECT id,project_id,filename,file_path,sha256,byte_size,row_count,column_count,schema_json,created_at FROM datasets WHERE id=? AND project_id=?",
             (dataset_id, project_id),
         ).fetchone()
         if not row:
@@ -306,3 +308,35 @@ def get_dataset(project_id: str, dataset_id: str) -> dict | None:
         item = dict(row)
         item["schema"] = json.loads(item.pop("schema_json"))
         return item
+
+
+def save_dataset_analysis(project_id: str, dataset_id: str, result: dict) -> dict:
+    ident, stamp = str(uuid4()), now()
+    status = result.get("status", "candidate_unreviewed")
+    with _lock, connect() as db:
+        db.execute(
+            "INSERT INTO dataset_analyses (id,project_id,dataset_id,status,result_json,created_at) VALUES (?,?,?,?,?,?)",
+            (ident, project_id, dataset_id, status, json.dumps(result), stamp),
+        )
+    return {
+        "id": ident,
+        "project_id": project_id,
+        "dataset_id": dataset_id,
+        "status": status,
+        "result": result,
+        "created_at": stamp,
+    }
+
+
+def list_dataset_analyses(project_id: str, dataset_id: str) -> list[dict]:
+    with connect() as db:
+        rows = db.execute(
+            "SELECT id,project_id,dataset_id,status,result_json,created_at FROM dataset_analyses WHERE project_id=? AND dataset_id=? ORDER BY created_at DESC",
+            (project_id, dataset_id),
+        )
+        output = []
+        for row in rows:
+            item = dict(row)
+            item["result"] = json.loads(item.pop("result_json"))
+            output.append(item)
+        return output
