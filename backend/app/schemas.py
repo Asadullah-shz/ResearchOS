@@ -205,3 +205,36 @@ class DatasetAnalysisResponse(BaseModel):
     status: Literal["candidate_unreviewed"]
     result: dict
     created_at: datetime
+
+
+class ManuscriptSectionInput(BaseModel):
+    heading: str = Field(min_length=1, max_length=250)
+    body: str = Field(default="", max_length=50000)
+    order: int = Field(default=0, ge=0, le=500)
+    citations: list[str] = Field(default_factory=list, max_length=100)
+
+
+class ManuscriptCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    sections: list[ManuscriptSectionInput] = Field(default_factory=list, max_length=100)
+
+
+class ManuscriptUpdate(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    expected_version: int = Field(ge=1)
+    sections: list[ManuscriptSectionInput] = Field(default_factory=list, max_length=100)
+
+
+class ManuscriptResponse(BaseModel):
+    id: str
+    project_id: str
+    title: str
+    version: int
+    sections: list[dict]
+    created_at: datetime
+    updated_at: datetime
+
+
+class ManuscriptExportRequest(BaseModel):
+    format: Literal["docx", "latex", "pdf"]
+    expected_version: int = Field(ge=1)
