@@ -25,6 +25,7 @@ jobs:
           --health-retries 5
     env:
       RESEARCHOS_TEST_POSTGRES_URL: postgresql://researchos:researchos@localhost:5432/researchos
+      DATABASE_URL: postgresql+psycopg://researchos:researchos@localhost:5432/researchos
     defaults:
       run:
         working-directory: backend
@@ -36,5 +37,7 @@ jobs:
           cache: pip
           cache-dependency-path: backend/pyproject.toml
       - run: pip install -e ".[dev]"
+      - run: alembic -c alembic.ini upgrade head
+        working-directory: .
       - run: pytest -q
       - run: ruff check app tests
