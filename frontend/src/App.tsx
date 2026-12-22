@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:8000/api/v1").replace(/\/$/, "");
 type Project = { id: string; name: string; research_question?: string };
-type Candidate = { title: string; doi?: string; year?: number; relevance_score: number; screening_rationale: string };
+type Candidate = { provider: "crossref" | "openalex"; provider_id: string; title: string; authors: string[]; abstract?: string; source_url?: string; doi?: string; year?: number; relevance_score: number; screening_rationale: string };
 type SavedPaper = { id: string; title: string; authors: string[]; year?: number; doi?: string };
 type Dataset = { id: string; filename: string; row_count: number; column_count: number; column_schema: { columns: { name: string; inferred_type: string; missing_count: number }[] } };
 type Manuscript = { id: string; title: string; version: number; sections: { heading: string; body: string; order: number; citations: string[] }[] };
@@ -144,6 +144,25 @@ export default function App() {
       setNotice("Literature discovery completed. Screen every candidate before inclusion.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Literature workflow failed"); }
     finally { setBusy(false); }
+  }
+
+  async function saveCandidate(candidate: Candidate) {
+    try {
+      await api("/projects/" + projectId + "/papers/import", token, {
+        method: "POST",
+        body: JSON.stringify({
+          provider: candidate.provider,
+          provider_id: candidate.provider_id,
+          title: candidate.title,
+          authors: candidate.authors || [],
+          year: candidate.year,
+          doi: candidate.doi,
+          abstract: candidate.abstract || "",
+          source_url: candidate.source_url,
+        }),
+      });
+      setNotice("Candidate paper saved to the project library.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save candidate"); }
   }
 
   async function searchPapers(event: FormEvent) {
@@ -320,7 +339,7 @@ export default function App() {
           <section className="panel"><h2>Literature discovery</h2><p className="muted">LangGraph retrieval, DOI/title deduplication, and lexical screening.</p>
             <form className="stack-form" onSubmit={runReview}><label>Research query<input value={reviewQuery} onChange={(event) => setReviewQuery(event.target.value)} minLength={3} placeholder="e.g. graph neural networks in drug discovery" required /></label><button className="primary" disabled={busy}>Discover literature</button></form>
             <p className="tiny muted">Candidates are not automatically included or excluded. Researcher screening is required.</p>
-            {candidates.map((item, index) => <article className="result-card" key={item.doi || item.title}><div className="result-meta"><span>Candidate {index + 1}</span><span>Score {item.relevance_score.toFixed(2)}</span></div><h3>{item.title}</h3><p className="tiny muted">{item.doi || "DOI unavailable"} · {item.year || "Year unavailable"}</p><p className="tiny muted">{item.screening_rationale}</p></article>)}
+            {candidates.map((item, index) => <article className="result-card" key={item.doi || item.title}><div className="result-meta"><span>Candidate {index + 1}</span><span>Score {item.relevance_score.toFixed(2)}</span></div><h3>{item.title}</h3><p className="tiny muted">{item.doi || "DOI unavailable"} · {item.year || "Year unavailable"}</p><p className="tiny muted">{item.screening_rationale}</p><button className="text-button" onClick={() => saveCandidate(item)}>+ Save candidate to paper library</button></article>)}
           </section>
           <section className="panel"><h2>Search academic metadata</h2><p className="muted">Search Crossref and save selected records.</p>
             <form className="stack-form" onSubmit={searchPapers}><label>Paper search<input value={paperQuery} onChange={(event) => setPaperQuery(event.target.value)} minLength={2} required /></label><button className="secondary" disabled={busy}>Search Crossref</button></form>
