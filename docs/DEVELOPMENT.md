@@ -185,3 +185,11 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - The verified change performs one PBKDF2 password verification for unknown email addresses using a process-start dummy hash, then returns the same generic 401 response used for invalid credentials. The regression test confirms the unknown-account path invokes the password verifier.
 - This mitigates one obvious password-hash timing difference but is not a constant-time guarantee and does not replace shared rate limiting, monitoring, or abuse controls.
 - Exact next task: implement a shared Redis-backed login/registration rate limiter with bounded keys, expiry, and tests for limits, reset/expiry, and Redis failure behavior. Keep the service fail-closed or use a deliberately documented fallback; do not introduce unsafe per-process counters as a production substitute. PostgreSQL/Alembic persistence remains the next major data-layer milestone.
+
+
+## Password-hash verification bounds — 2026-12-22
+
+- Bounded verification of stored PBKDF2 password hashes to 100,000–1,000,000 iterations and require the expected 16-byte salt and SHA-256 digest length before doing expensive work.
+- This prevents malformed or unexpectedly high-cost stored hash records from triggering unbounded CPU work during login. Newly generated hashes remain at 310,000 iterations.
+- Added regression coverage for excessive iteration counts, empty digest, and malformed salt. Push-triggered Backend CI is the verification gate; no local test execution was performed in this GitHub-only run.
+- Exact next task: verify pytest and Ruff, then implement shared Redis-backed authentication throttling and PostgreSQL/Alembic persistence.
