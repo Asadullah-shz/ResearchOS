@@ -268,3 +268,12 @@ Next: complete and verify SQLAlchemy/Alembic PostgreSQL persistence. The current
 - Docker Compose now provisions PostgreSQL 16 and Redis, with health-gated API startup. The Compose credentials are development-only.
 - CI provisions PostgreSQL 16 and includes a real PostgreSQL initialization, account, project-membership, and paper CRUD integration test.
 - Important remaining work: Alembic-managed versioned migrations, PostgreSQL concurrency/transaction tests for all store operations, backup/restore, TLS/secret management, and production deployment validation. The current schema bootstrap is not a replacement for Alembic.
+
+
+## Alembic schema lifecycle — 2026-12-23
+
+- Added Alembic configuration and an initial PostgreSQL migration covering users, projects/membership, papers/notes, PDF documents/chunks, claims/evidence, LLM analysis, workflow runs, datasets/EDA, and manuscripts/revisions.
+- CI now starts PostgreSQL 16, runs `alembic upgrade head`, and then runs the PostgreSQL store integration tests.
+- Production startup no longer attempts ad-hoc DDL. It requires an existing Alembic revision table and fails fast with the migration command when the database has not been migrated.
+- Development/test startup retains the lightweight schema bootstrap path.
+- The migration currently uses explicit SQL DDL with `IF NOT EXISTS`; future schema changes must be added as new forward migrations. Destructive downgrade is intended for controlled development/recovery only and must not be used as an unreviewed production rollback.
