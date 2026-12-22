@@ -161,3 +161,22 @@ class ProjectMemberResponse(BaseModel):
     user_id: str
     email: str
     role: Literal["owner", "editor", "viewer"]
+
+
+class LiteratureReviewRequest(BaseModel):
+    query: str = Field(min_length=3, max_length=300)
+    provider: Literal["crossref", "openalex"] = "crossref"
+    page: int = Field(default=1, ge=1, le=100)
+    per_page: int = Field(default=20, ge=1, le=20)
+
+
+class LiteratureReviewResponse(BaseModel):
+    id: str
+    project_id: str
+    query: str
+    provider: Literal["crossref", "openalex"]
+    status: Literal["candidate_unreviewed"]
+    summary: dict
+    candidates: list[dict]
+    warnings: list[str]
+    created_at: datetime
