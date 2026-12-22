@@ -47,3 +47,7 @@ jobs:
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
+      - run: docker build -t researchos-api ./backend
+        working-directory: .
+      - run: docker build -t researchos-web ./frontend
+        working-directory: .
