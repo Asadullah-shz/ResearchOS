@@ -9,6 +9,7 @@ An evidence-grounded AI research workspace. ResearchOS aims to help researchers 
 - FastAPI service with health endpoint and OpenAPI docs.
 - Email/password registration and login with bounded PBKDF2 verification, signed JWTs, and project membership roles.
 - Shared Redis-backed fixed-window rate limiting for login and registration; Redis failures fail closed.
+- LangGraph literature-discovery workflow: retrieve Crossref/OpenAlex records, deduplicate by DOI/title, rank by transparent lexical overlap, and persist researcher-screening candidates.
 - SQLite persistence for research projects, paper metadata, and project notes.
 - Project create/list/get foundation.
 - Paper metadata create/list with DOI uniqueness per project.
@@ -66,7 +67,7 @@ OpenAPI docs: http://localhost:8000/docs
 2. Production proxy configuration, Redis operations, auth recovery, and security hardening.
 3. pgvector embeddings, hybrid semantic retrieval, reranking, and evaluation.
 4. LLM-assisted claim extraction and grounded literature synthesis with researcher-confirmed assessments.
-5. Durable LangGraph workflows with checkpoints, retries, cancellation, and human approval.
+5. Extend the initial LangGraph literature-discovery pipeline into durable workflows with checkpoints, retries, cancellation, and human approval.
 6. Dataset import/validation and bounded approved analysis.
 7. Manuscript editing, citation checks, DOCX/LaTeX/PDF export.
 8. React/TypeScript frontend, end-to-end evaluation, backups, monitoring, and deployment.
