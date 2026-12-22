@@ -1,4 +1,17 @@
 services:
+  redis:
+    image: redis:7-alpine
+    container_name: researchos-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - researchos_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
   api:
     build:
       context: ./backend
@@ -9,8 +22,12 @@ services:
       DATABASE_URL: sqlite:////data/researchos.db
       STORAGE_DIR: /data/storage
       ENVIRONMENT: development
+      REDIS_URL: redis://redis:6379/0
     volumes:
       - researchos_data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 20s
@@ -21,3 +38,4 @@ services:
 
 volumes:
   researchos_data:
+  researchos_redis:
