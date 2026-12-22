@@ -2,11 +2,13 @@
 
 An evidence-grounded AI research workspace. ResearchOS aims to help researchers manage projects, discover and analyze literature, track claims and evidence, work with datasets, and draft exportable manuscripts.
 
-> **Status: early backend scaffold.** This branch contains project/paper/note APIs, academic metadata search/import, and basic PDF text extraction. It is not yet a complete research product or production-ready.
+> **Status: active backend development.** The backend currently includes project and paper APIs, academic metadata search/import, PDF ingestion with page provenance, lexical evidence retrieval, candidate LLM paper analysis, claim/evidence tracking, JWT authentication, project membership, and Redis-backed authentication throttling. It is not yet a complete research product or production-ready.
 
 ## Current backend features
 
 - FastAPI service with health endpoint and OpenAPI docs.
+- Email/password registration and login with bounded PBKDF2 verification, signed JWTs, and project membership roles.
+- Shared Redis-backed fixed-window rate limiting for login and registration; Redis failures fail closed.
 - SQLite persistence for research projects, paper metadata, and project notes.
 - Project create/list/get foundation.
 - Paper metadata create/list with DOI uniqueness per project.
@@ -35,6 +37,8 @@ Copy the root `.env.example` to `.env` for configuration. Never commit secrets, 
 
 ## Run with Docker
 
+Docker Compose starts the API and Redis services.
+
 ```bash
 docker compose up --build
 ```
@@ -58,14 +62,14 @@ OpenAPI docs: http://localhost:8000/docs
 
 ## Next milestones
 
-1. Authentication, project membership/RBAC, and rate limiting.
-2. PostgreSQL + Alembic schema and production persistence.
-3. PostgreSQL + Alembic migrations and production-grade persistence; current SQLite implementation is a development baseline.
-4. LLM-assisted claim extraction and grounded literature synthesis with researcher-confirmed assessments; semantic retrieval.
-5. LLM provider abstraction and durable LangGraph checkpoints.
+1. PostgreSQL persistence through SQLAlchemy and Alembic migrations; SQLite remains the current application store.
+2. Production proxy configuration, Redis operations, auth recovery, and security hardening.
+3. pgvector embeddings, hybrid semantic retrieval, reranking, and evaluation.
+4. LLM-assisted claim extraction and grounded literature synthesis with researcher-confirmed assessments.
+5. Durable LangGraph workflows with checkpoints, retries, cancellation, and human approval.
 6. Dataset import/validation and bounded approved analysis.
 7. Manuscript editing, citation checks, DOCX/LaTeX/PDF export.
-8. React/TypeScript frontend, CI, evaluation, security review, backups, monitoring.
+8. React/TypeScript frontend, end-to-end evaluation, backups, monitoring, and deployment.
 
 See [docs/PRD.md](docs/PRD.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
