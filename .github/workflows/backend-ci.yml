@@ -41,7 +41,6 @@ jobs:
           cache-dependency-path: backend/pyproject.toml
       - run: pip install -e ".[dev]"
       - run: alembic -c alembic.ini upgrade head
-        working-directory: .
       - run: pytest -q
       - run: ruff check app tests
       - run: npm install
