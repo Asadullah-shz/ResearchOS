@@ -101,3 +101,10 @@ textarea{resize:vertical;line-height:1.6}
 
 .claim-form{margin-top:22px;padding-top:18px;border-top:1px solid #27374c}
 .evidence-text{white-space:pre-wrap;color:#c5d2e4;font-size:12px;line-height:1.7;max-height:180px;overflow:auto}
+
+.citation-picker{margin-top:20px;padding-top:17px;border-top:1px solid #293a51}
+.citation-option{display:flex;grid-template-columns:auto 1fr;align-items:flex-start;gap:10px;padding:10px;border:1px solid #293a51;border-radius:8px;margin-top:7px;background:#0e1929}
+.citation-option input{width:15px;margin-top:2px}
+.citation-option span{display:grid;gap:4px}
+.citation-option strong{font-size:11px;color:#dce7f5}
+.citation-option small{font-size:10px;color:#8fa0b6}
