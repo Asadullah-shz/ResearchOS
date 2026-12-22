@@ -12,6 +12,7 @@ An evidence-grounded AI research workspace. ResearchOS aims to help researchers 
 - LangGraph literature-discovery workflow: retrieve Crossref/OpenAlex records, deduplicate by DOI/title, rank by transparent lexical overlap, and persist researcher-screening candidates.
 - CSV dataset ingestion with bounded upload size, UTF-8 validation, row/column limits, duplicate-header and malformed-row checks, SHA-256 deduplication, conservative column type inference, and project-scoped metadata.
 - Deterministic exploratory data analysis with persisted numeric descriptive statistics, categorical frequency summaries, row bounds, and explicit scientific-interpretation warnings.
+- Revisioned manuscript workspace with optimistic concurrency, project-paper citation ID validation, and DOCX, LaTeX, and PDF export.
 - SQLite persistence for research projects, paper metadata, and project notes.
 - Project create/list/get foundation.
 - Paper metadata create/list with DOI uniqueness per project.
@@ -71,7 +72,7 @@ OpenAPI docs: http://localhost:8000/docs
 4. LLM-assisted claim extraction and grounded literature synthesis with researcher-confirmed assessments.
 5. Extend the initial LangGraph literature-discovery pipeline into durable workflows with checkpoints, retries, cancellation, and human approval.
 6. Dataset import/validation and bounded approved analysis.
-7. Manuscript editing, citation checks, DOCX/LaTeX/PDF export.
+7. Extend manuscript editing with rich formatting, citation styles, source-to-claim support checks, and export validation.
 8. React/TypeScript frontend, end-to-end evaluation, backups, monitoring, and deployment.
 
 See [docs/PRD.md](docs/PRD.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
