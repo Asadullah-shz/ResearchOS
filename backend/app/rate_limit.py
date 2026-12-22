@@ -57,10 +57,10 @@ def check_rate_limit(
     """Return the current request count or raise a typed limit/store error."""
     if not scope or not identity or limit < 1 or window_seconds < 1:
         raise ValueError("scope, identity, limit, and window must be valid")
-    redis_client = client or _redis_client()
     try:
+        redis_client = client or _redis_client()
         count = int(redis_client.eval(_WINDOW_COUNTER, 1, _key(scope, identity), window_seconds))
-    except RedisError as exc:
+    except (RedisError, ValueError, TypeError) as exc:
         raise RateLimiterUnavailable("Shared authentication rate limiter is unavailable") from exc
     if count > limit:
         raise RateLimitExceeded(f"Rate limit exceeded for {scope}")
