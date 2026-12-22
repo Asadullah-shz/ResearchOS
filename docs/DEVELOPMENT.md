@@ -193,3 +193,12 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - This prevents malformed or unexpectedly high-cost stored hash records from triggering unbounded CPU work during login. Newly generated hashes remain at 310,000 iterations.
 - Added regression coverage for excessive iteration counts, empty digest, and malformed salt. Push-triggered Backend CI is the verification gate; no local test execution was performed in this GitHub-only run.
 - Exact next task: verify pytest and Ruff, then implement shared Redis-backed authentication throttling and PostgreSQL/Alembic persistence.
+
+
+
+## Strict stored password-hash encoding — 2026-12-22
+
+- Changed PBKDF2 salt and digest decoding to strict URL-safe Base64 validation. Invalid alphabet bytes are rejected instead of being silently discarded by permissive decoding.
+- Added regression tests for malformed salt and digest encodings while retaining the existing iteration and length bounds.
+- Commits: `73c89bd` (implementation), `2c63eb1` (tests). The push-triggered Backend CI run is the verification gate; no local test execution was available in this GitHub-only session.
+- Exact next task: verify pytest/Ruff, then implement shared Redis-backed authentication throttling and PostgreSQL/Alembic persistence.
