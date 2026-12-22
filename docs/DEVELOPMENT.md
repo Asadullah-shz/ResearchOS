@@ -238,3 +238,12 @@ Next: complete and verify SQLAlchemy/Alembic PostgreSQL persistence. The current
 - Added tests for parsing/inference, invalid encodings, duplicate headers, malformed rows, row limits, upload metadata, duplicate uploads, file types, and project isolation.
 - Current limitation: this milestone registers and profiles datasets; it does not yet run statistical analyses or persist versioned experiment results. Dataset files remain on local volume storage, not object storage.
 - CI must pass before this milestone is considered verified.
+
+
+## Deterministic exploratory dataset analysis — 2026-12-23
+
+- Added a bounded EDA service for registered CSV files. Numeric columns receive count, missing count, mean, median, standard deviation, minimum, and maximum; string/boolean columns receive distinct counts and top-value frequencies.
+- Analysis accepts an explicit row ceiling (1–100,000), persists every run, and exposes project-scoped create/list endpoints.
+- Outputs are marked candidate/unreviewed and include limitations: no causal inference, hypothesis testing, imputation, or model fitting is performed.
+- Added service tests for descriptive statistics and row bounds, plus API tests for analysis persistence and retrieval.
+- Remaining: dataset versioning, date/categorical association analysis, approved statistical test plans, reproducible execution environments, and exportable analysis artifacts.
