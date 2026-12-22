@@ -46,7 +46,7 @@ def screen_and_rank(state: LiteratureReviewState) -> dict:
     candidates: list[dict] = []
     for paper in state.get("papers", []):
         doi = (paper.get("doi") or "").strip().casefold()
-        title_key = " ".join(_tokens(paper.get("title", "")))
+        title_key = " ".join(sorted(_tokens(paper.get("title", ""))))
         dedupe_key = f"doi:{doi}" if doi else f"title:{title_key}"
         if not title_key or dedupe_key in seen:
             continue
