@@ -5,6 +5,7 @@ type Project = { id: string; name: string; research_question?: string };
 type Candidate = { title: string; doi?: string; year?: number; relevance_score: number; screening_rationale: string };
 type Dataset = { id: string; filename: string; row_count: number; column_count: number; column_schema: { columns: { name: string; inferred_type: string; missing_count: number }[] } };
 type Manuscript = { id: string; title: string; version: number; sections: { heading: string; body: string; order: number; citations: string[] }[] };
+type EvidenceChunk = { id: string; filename: string; page_number: number; content: string; relevance_score: number };
 
 async function api<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
@@ -40,6 +41,10 @@ export default function App() {
   const [paperQuery, setPaperQuery] = useState("");
   const [papers, setPapers] = useState<Array<{ title: string; authors: string[]; year?: number; doi?: string }>>([]);
   const [pdf, setPdf] = useState<File | null>(null);
+  const [evidenceQuery, setEvidenceQuery] = useState("");
+  const [evidenceResults, setEvidenceResults] = useState<EvidenceChunk[]>([]);
+  const [claimText, setClaimText] = useState("");
+  const [claimId, setClaimId] = useState("");
   const [csv, setCsv] = useState<File | null>(null);
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [eda, setEda] = useState<Record<string, unknown> | null>(null);
@@ -124,6 +129,38 @@ export default function App() {
       });
       setNotice("Paper saved to project library.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save paper"); }
+  }
+
+  async function searchEvidence(event: FormEvent) {
+    event.preventDefault(); if (!projectId) return; setBusy(true); setError("");
+    try {
+      const result = await api<EvidenceChunk[]>("/projects/" + projectId + "/evidence/search?q=" + encodeURIComponent(evidenceQuery), token);
+      setEvidenceResults(result);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Evidence search failed"); }
+    finally { setBusy(false); }
+  }
+
+  async function createClaim(event: FormEvent) {
+    event.preventDefault(); if (!projectId) return; setBusy(true); setError("");
+    try {
+      const result = await api<{ id: string }>("/projects/" + projectId + "/claims", token, {
+        method: "POST", body: JSON.stringify({ claim_text: claimText, claim_type: "finding", confidence: "unassessed" }),
+      });
+      setClaimId(result.id); setNotice("Research claim created. Link source passages below.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not create claim"); }
+    finally { setBusy(false); }
+  }
+
+  async function linkEvidence(chunk: EvidenceChunk) {
+    if (!claimId) { setError("Create a research claim before linking evidence."); return; }
+    setBusy(true); setError("");
+    try {
+      await api("/projects/" + projectId + "/claims/" + claimId + "/evidence", token, {
+        method: "POST", body: JSON.stringify({ chunk_id: chunk.id, relation: "supports", assessment: "candidate", rationale: "Candidate source passage; researcher review required." }),
+      });
+      setNotice("Evidence passage linked to the claim as an unreviewed candidate.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not link evidence"); }
+    finally { setBusy(false); }
   }
 
   async function uploadPdf(event: FormEvent) {
@@ -256,7 +293,14 @@ export default function App() {
           </section>
         </div>}
 
-        {tab === "Documents" && projectId && <section className="panel narrow-panel"><p className="eyebrow">SOURCE INGESTION</p><h2>Upload academic PDFs</h2><p className="muted">Extract page-aware chunks and preserve document provenance for evidence retrieval.</p><form className="stack-form" onSubmit={uploadPdf}><label>PDF document<input type="file" accept="application/pdf,.pdf" onChange={(event) => setPdf(event.target.files?.[0] || null)} required /></label><button className="primary" disabled={busy || !pdf}>Upload and index PDF</button></form><div className="info-note">AI extraction is unreviewed. Verify quotations, methods, and findings against the source paper.</div></section>}
+        {tab === "Documents" && projectId && <div className="two-column">
+          <section className="panel"><p className="eyebrow">SOURCE INGESTION</p><h2>Upload academic PDFs</h2><p className="muted">Extract page-aware chunks and preserve document provenance for evidence retrieval.</p><form className="stack-form" onSubmit={uploadPdf}><label>PDF document<input type="file" accept="application/pdf,.pdf" onChange={(event) => setPdf(event.target.files?.[0] || null)} required /></label><button className="primary" disabled={busy || !pdf}>Upload and index PDF</button></form><div className="info-note">AI extraction is unreviewed. Verify quotations, methods, and findings against the source paper.</div></section>
+          <section className="panel"><p className="eyebrow">EVIDENCE TRACEABILITY</p><h2>Search source passages</h2><form className="stack-form" onSubmit={searchEvidence}><label>Evidence query<input value={evidenceQuery} onChange={(event) => setEvidenceQuery(event.target.value)} minLength={2} placeholder="Search extracted PDF text" required /></label><button className="secondary" disabled={busy}>Search project evidence</button></form>
+            <form className="stack-form claim-form" onSubmit={createClaim}><label>Research claim<input value={claimText} onChange={(event) => setClaimText(event.target.value)} minLength={8} placeholder="Enter a finding or hypothesis to assess" required /></label><button className="primary" disabled={busy}>Create claim</button></form>
+            {claimId && <p className="tiny muted">Active claim: {claimId}</p>}
+            {evidenceResults.map((item) => <article className="result-card" key={item.id}><div className="result-meta"><span>{item.filename} · page {item.page_number}</span><span>{item.relevance_score.toFixed(2)}</span></div><p className="evidence-text">{item.content}</p><button className="text-button" onClick={() => linkEvidence(item)}>Link as candidate support</button></article>)}
+          </section>
+        </div>}
 
         {tab === "Datasets" && projectId && <div className="two-column">
           <section className="panel"><p className="eyebrow">EXPERIMENTAL RESEARCH</p><h2>Register a CSV dataset</h2><p className="muted">Validate structure and infer column types from a UTF-8 CSV.</p><form className="stack-form" onSubmit={uploadCsv}><label>CSV file<input type="file" accept=".csv,text/csv" onChange={(event) => setCsv(event.target.files?.[0] || null)} required /></label><button className="primary" disabled={busy || !csv}>Upload dataset</button></form>
