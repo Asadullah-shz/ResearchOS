@@ -459,19 +459,19 @@ def list_manuscripts(project_id: str) -> list[dict]:
 def update_manuscript(project_id: str, manuscript_id: str, title: str, sections: list[dict], expected_version: int) -> dict:
     stamp = now()
     with _lock, connect() as db:
-        row = db.execute(
-            "SELECT current_version FROM manuscripts WHERE id=? AND project_id=?",
-            (manuscript_id, project_id),
-        ).fetchone()
-        if not row:
-            return {}
-        if row["current_version"] != expected_version:
+        cursor = db.execute(
+            "UPDATE manuscripts SET title=?,current_version=current_version+1,updated_at=? WHERE id=? AND project_id=? AND current_version=?",
+            (title, stamp, manuscript_id, project_id, expected_version),
+        )
+        if cursor.rowcount != 1:
+            exists = db.execute(
+                "SELECT id FROM manuscripts WHERE id=? AND project_id=?",
+                (manuscript_id, project_id),
+            ).fetchone()
+            if not exists:
+                return {}
             raise ValueError("Manuscript version conflict; fetch the latest revision before updating")
         next_version = expected_version + 1
-        db.execute(
-            "UPDATE manuscripts SET title=?,current_version=?,updated_at=? WHERE id=? AND project_id=?",
-            (title, next_version, stamp, manuscript_id, project_id),
-        )
         db.execute(
             "INSERT INTO manuscript_revisions (id,manuscript_id,project_id,version,content_json,created_at) VALUES (?,?,?,?,?,?)",
             (str(uuid4()), manuscript_id, project_id, next_version, json.dumps({"title": title, "sections": sections}), stamp),
