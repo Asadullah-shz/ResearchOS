@@ -247,3 +247,14 @@ Next: complete and verify SQLAlchemy/Alembic PostgreSQL persistence. The current
 - Outputs are marked candidate/unreviewed and include limitations: no causal inference, hypothesis testing, imputation, or model fitting is performed.
 - Added service tests for descriptive statistics and row bounds, plus API tests for analysis persistence and retrieval.
 - Remaining: dataset versioning, date/categorical association analysis, approved statistical test plans, reproducible execution environments, and exportable analysis artifacts.
+
+
+## Revisioned manuscripts and exports — 2026-12-23
+
+- Added project-scoped manuscript documents and immutable JSON revisions. Updates require the expected current version and return HTTP 409 for stale edits.
+- Added section headings, ordered body content, and references to project paper IDs.
+- Added deterministic integrity checks for citation IDs that do not exist in the project and sections containing text without linked paper IDs. These checks do not prove that cited sources support the prose.
+- Added DOCX, LaTeX source, and PDF export. Exports include referenced project papers in a numbered bibliography and append citation markers to the associated sections.
+- Export requests require the current manuscript version; stale export attempts are rejected. Generated artifacts use server-generated filenames under the project export directory.
+- Added tests for manuscript creation, revision increments, optimistic concurrency conflicts, citation integrity, and all three export formats.
+- Remaining: rich-text editing, citation style templates (APA/IEEE/Chicago), inline citation placement, bibliography metadata quality checks, claim-to-passage support validation, and artifact retention/cleanup.
