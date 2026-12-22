@@ -60,3 +60,34 @@ def test_dataset_upload_rejects_non_csv():
         files={"file": ("notes.txt", b"hello", "text/plain")},
     )
     assert response.status_code == 415
+
+
+def test_dataset_analysis_is_persisted_and_retrievable():
+    project = client.post("/api/v1/projects", json={"name": "EDA test"})
+    project_id = project.json()["id"]
+    uploaded = client.post(
+        f"/api/v1/projects/{project_id}/datasets/upload",
+        files={
+            "file": (
+                "scores.csv",
+                b"score,group\n1,A\n2,A\n3,B\n",
+                "text/csv",
+            )
+        },
+    )
+    assert uploaded.status_code == 201
+    dataset_id = uploaded.json()["id"]
+
+    analyzed = client.post(
+        f"/api/v1/projects/{project_id}/datasets/{dataset_id}/analysis",
+        json={"max_rows": 2},
+    )
+    assert analyzed.status_code == 201
+    assert analyzed.json()["result"]["rows_analyzed"] == 2
+    assert analyzed.json()["result"]["numeric_summary"][0]["mean"] == 1.5
+
+    history = client.get(
+        f"/api/v1/projects/{project_id}/datasets/{dataset_id}/analysis"
+    )
+    assert history.status_code == 200
+    assert len(history.json()) == 1
