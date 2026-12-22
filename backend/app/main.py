@@ -7,12 +7,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from app.config import settings
 from app.auth import AuthenticationError, create_access_token, decode_access_token, hash_password, verify_password
-from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse, LiteratureReviewRequest, LiteratureReviewResponse
+from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse, LiteratureReviewRequest, LiteratureReviewResponse, DatasetResponse
 from app import store
 from app.academic_search import ProviderError, search_papers
 from app.llm_analysis import analyze_with_llm, ProviderDisabled, ProviderFailure
 from app.rate_limit import RateLimitExceeded, RateLimiterUnavailable, check_rate_limit
 from app.literature_workflow import run_literature_review
+from app.dataset_ingestion import DatasetValidationError, infer_csv_schema
+import hashlib
 
 app = FastAPI(title=settings.app_name, version="0.3.0", description="ResearchOS research workspace API")
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["*"])
@@ -136,6 +138,77 @@ def list_papers(project_id: str):
 def academic_paper_search(q: str = Query(min_length=2, max_length=300), source: str = Query(default="crossref", pattern="^(crossref|openalex)$"), page: int = Query(default=1, ge=1, le=100), per_page: int = Query(default=10, ge=1, le=20)):
     try: return search_papers(source, q.strip(), page, per_page)
     except ProviderError as exc: raise HTTPException(502, str(exc)) from exc
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/datasets/upload", response_model=DatasetResponse, status_code=201)
+async def upload_dataset(project_id: str, file: UploadFile = File(...)):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    if not file.filename or not file.filename.lower().endswith(".csv"):
+        raise HTTPException(415, "Only CSV dataset uploads are accepted")
+    if file.content_type not in {"text/csv", "application/csv", "application/vnd.ms-excel", "application/octet-stream"}:
+        raise HTTPException(415, "Unsupported CSV content type")
+    content = await file.read(settings.max_upload_bytes + 1)
+    if len(content) > settings.max_upload_bytes:
+        raise HTTPException(413, "Dataset exceeds configured upload limit")
+    try:
+        column_schema = infer_csv_schema(content)
+    except DatasetValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+    dataset_id = str(uuid4())
+    filename = Path(file.filename).name
+    digest = hashlib.sha256(content).hexdigest()
+    storage = Path(settings.storage_dir) / project_id / "datasets"
+    storage.mkdir(parents=True, exist_ok=True)
+    file_path = storage / f"{dataset_id}.csv"
+    file_path.write_bytes(content)
+    try:
+        dataset = store.create_dataset(project_id, {
+            "id": dataset_id,
+            "filename": filename,
+            "file_path": str(file_path),
+            "sha256": digest,
+            "byte_size": len(content),
+            "row_count": column_schema["row_count"],
+            "column_count": column_schema["column_count"],
+            "schema": column_schema,
+        })
+    except Exception as exc:
+        file_path.unlink(missing_ok=True)
+        if "UNIQUE constraint failed" in str(exc):
+            raise HTTPException(409, "This dataset is already uploaded to this project") from exc
+        raise
+    return {
+        **{key: dataset[key] for key in ("id", "project_id", "filename", "sha256", "byte_size", "row_count", "column_count", "created_at")},
+        "column_schema": dataset["schema"],
+    }
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/datasets", response_model=list[DatasetResponse])
+def list_datasets(project_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    return [
+        {
+            **{key: item[key] for key in ("id", "project_id", "filename", "sha256", "byte_size", "row_count", "column_count", "created_at")},
+            "column_schema": item["schema"],
+        }
+        for item in store.list_datasets(project_id)
+    ]
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/datasets/{{dataset_id}}", response_model=DatasetResponse)
+def get_dataset(project_id: str, dataset_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    dataset = store.get_dataset(project_id, dataset_id)
+    if not dataset:
+        raise HTTPException(404, "Dataset not found")
+    return {
+        **{key: dataset[key] for key in ("id", "project_id", "filename", "sha256", "byte_size", "row_count", "column_count", "created_at")},
+        "column_schema": dataset["schema"],
+    }
+
 
 @app.post(f"{settings.api_prefix}/projects/{{project_id}}/literature/reviews", response_model=LiteratureReviewResponse, status_code=201)
 def create_literature_review(project_id: str, data: LiteratureReviewRequest):
