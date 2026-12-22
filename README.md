@@ -34,7 +34,7 @@ python -m venv .venv
 # Windows: .venv\\Scripts\\activate
 # macOS/Linux: source .venv/bin/activate
 pip install -e '.[dev]'
-uvicorn app.main:app --reload
+docker compose up -d redis\nuvicorn app.main:app --reload
 ```
 
 Open http://localhost:8000/docs or check http://localhost:8000/health.
