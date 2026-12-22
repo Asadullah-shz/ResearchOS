@@ -294,3 +294,10 @@ Next: complete and verify SQLAlchemy/Alembic PostgreSQL persistence. The current
 - Added claim creation and candidate-support linking from a retrieved source chunk. The UI labels the relation as candidate and retains the researcher-review requirement.
 - This closes the basic researcher interaction loop from PDF ingestion to retrieval to claim/evidence association.
 - Remaining: display claim assessment summaries, allow supports/contradicts/qualifies relation selection, and provide researcher assessment controls.
+
+
+## Manuscript citation interaction — 2026-12-23
+
+- The React manuscript workspace now loads saved project papers and the latest manuscript revision when a project is selected.
+- Authors can attach existing project paper IDs to the current section, preserve those references in the next revision, and invoke the backend citation-ID integrity check before export.
+- The UI reports unresolved paper IDs and uncited content sections. It explicitly does not claim source-support verification.
