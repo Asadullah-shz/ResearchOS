@@ -10,6 +10,7 @@ An evidence-grounded AI research workspace. ResearchOS aims to help researchers 
 - Email/password registration and login with bounded PBKDF2 verification, signed JWTs, and project membership roles.
 - Shared Redis-backed fixed-window rate limiting for login and registration; Redis failures fail closed.
 - LangGraph literature-discovery workflow: retrieve Crossref/OpenAlex records, deduplicate by DOI/title, rank by transparent lexical overlap, and persist researcher-screening candidates.
+- CSV dataset ingestion with bounded upload size, UTF-8 validation, row/column limits, duplicate-header and malformed-row checks, SHA-256 deduplication, conservative column type inference, and project-scoped metadata.
 - SQLite persistence for research projects, paper metadata, and project notes.
 - Project create/list/get foundation.
 - Paper metadata create/list with DOI uniqueness per project.
