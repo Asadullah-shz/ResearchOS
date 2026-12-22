@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:8000/api/v1").replace(/\/$/, "");
 type Project = { id: string; name: string; research_question?: string };
 type Candidate = { title: string; doi?: string; year?: number; relevance_score: number; screening_rationale: string };
+type SavedPaper = { id: string; title: string; authors: string[]; year?: number; doi?: string };
 type Dataset = { id: string; filename: string; row_count: number; column_count: number; column_schema: { columns: { name: string; inferred_type: string; missing_count: number }[] } };
 type Manuscript = { id: string; title: string; version: number; sections: { heading: string; body: string; order: number; citations: string[] }[] };
 type EvidenceChunk = { id: string; filename: string; page_number: number; content: string; relevance_score: number };
@@ -40,6 +41,9 @@ export default function App() {
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [paperQuery, setPaperQuery] = useState("");
   const [papers, setPapers] = useState<Array<{ title: string; authors: string[]; year?: number; doi?: string }>>([]);
+  const [savedPapers, setSavedPapers] = useState<SavedPaper[]>([]);
+  const [selectedCitationIds, setSelectedCitationIds] = useState<string[]>([]);
+  const [integrity, setIntegrity] = useState<{ valid: boolean; unknown_citation_ids: string[]; uncited_content_sections: string[] } | null>(null);
   const [pdf, setPdf] = useState<File | null>(null);
   const [evidenceQuery, setEvidenceQuery] = useState("");
   const [evidenceResults, setEvidenceResults] = useState<EvidenceChunk[]>([]);
@@ -74,6 +78,9 @@ export default function App() {
   useEffect(() => {
     if (!token || !projectId) return;
     let active = true;
+    api<SavedPaper[]>("/projects/" + projectId + "/papers", token)
+      .then((items) => { if (active) setSavedPapers(items); })
+      .catch((reason: Error) => { if (active) setError(reason.message); });
     api<Manuscript[]>("/projects/" + projectId + "/manuscripts", token)
       .then((items) => {
         if (!active) return;
@@ -85,6 +92,7 @@ export default function App() {
           if (firstSection) {
             setHeading(firstSection.heading);
             setBody(firstSection.body);
+            setSelectedCitationIds(firstSection.citations || []);
           }
         }
       })
@@ -217,7 +225,7 @@ export default function App() {
 
   async function saveManuscript(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError("");
-    const sections = [{ heading, body, order: 0, citations: [] as string[] }];
+    const sections = [{ heading, body, order: 0, citations: selectedCitationIds }];
     try {
       const result = manuscript
         ? await api<Manuscript>("/projects/" + projectId + "/manuscripts/" + manuscript.id, token, {
@@ -331,7 +339,11 @@ export default function App() {
         </div>}
 
         {tab === "Manuscripts" && projectId && <section className="panel narrow-panel"><p className="eyebrow">PUBLICATION WORKSPACE</p><h2>Revisioned manuscript</h2><p className="muted">Draft a section, preserve revisions, and export your document.</p><form className="stack-form" onSubmit={saveManuscript}><label>Manuscript title<input value={manuscriptTitle} onChange={(event) => setManuscriptTitle(event.target.value)} required /></label><label>Section heading<input value={heading} onChange={(event) => setHeading(event.target.value)} required /></label><label>Section content<textarea value={body} onChange={(event) => setBody(event.target.value)} rows={10} placeholder="Write your research section…" /></label><button className="primary" disabled={busy}>{manuscript ? "Save revision " + (manuscript.version + 1) : "Create manuscript"}</button></form>
-          {manuscript && <div className="export-panel"><div><strong>Version {manuscript.version}</strong><p className="tiny muted">{manuscript.sections.length} sections saved</p></div><div className="export-buttons"><button className="secondary" onClick={() => exportManuscript("docx")}>DOCX</button><button className="secondary" onClick={() => exportManuscript("latex")}>LaTeX</button><button className="secondary" onClick={() => exportManuscript("pdf")}>PDF</button></div></div>}
+          <div className="citation-picker"><h3>Link project papers to this section</h3><p className="tiny muted">Select saved papers to include in the section bibliography.</p>
+            {savedPapers.length ? savedPapers.map((paper) => <label className="citation-option" key={paper.id}><input type="checkbox" checked={selectedCitationIds.includes(paper.id)} onChange={(event) => setSelectedCitationIds((current) => event.target.checked ? [...current, paper.id] : current.filter((id) => id !== paper.id))} /><span><strong>{paper.title}</strong><small>{paper.authors.join(", ")} · {paper.year || "Year n/a"}</small></span></label>) : <p className="tiny muted">No saved papers yet. Search and save papers in the Literature tab.</p>}
+          </div>
+          {manuscript && <div className="export-panel"><div><strong>Version {manuscript.version}</strong><p className="tiny muted">{manuscript.sections.length} sections saved</p></div><div className="export-buttons"><button className="secondary" onClick={() => exportManuscript("docx")}>DOCX</button><button className="secondary" onClick={() => exportManuscript("latex")}>LaTeX</button><button className="secondary" onClick={() => exportManuscript("pdf")}>PDF</button><button className="secondary" onClick={async () => { const result = await api<typeof integrity>("/projects/" + projectId + "/manuscripts/" + manuscript.id + "/integrity", token); setIntegrity(result); }}>Check citations</button></div></div>}
+          {integrity && <div className={integrity.valid ? "info-note" : "alert error"}>{integrity.valid ? "All citation IDs resolve to project papers." : "Unknown citation IDs: " + integrity.unknown_citation_ids.join(", ")}{integrity.uncited_content_sections.length ? " Uncited sections: " + integrity.uncited_content_sections.join(", ") : ""}</div>}
           <div className="info-note">Citation ID checks do not prove that a source supports a statement.</div>
         </section>}
       </main>
