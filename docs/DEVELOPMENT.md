@@ -258,3 +258,13 @@ Next: complete and verify SQLAlchemy/Alembic PostgreSQL persistence. The current
 - Export requests require the current manuscript version; stale export attempts are rejected. Generated artifacts use server-generated filenames under the project export directory.
 - Added tests for manuscript creation, revision increments, optimistic concurrency conflicts, citation integrity, and all three export formats.
 - Remaining: rich-text editing, citation style templates (APA/IEEE/Chicago), inline citation placement, bibliography metadata quality checks, claim-to-passage support validation, and artifact retention/cleanup.
+
+
+## PostgreSQL runtime adapter — 2026-12-23
+
+- Added a psycopg 3 PostgreSQL connection adapter for the existing store interface. It translates the store's qmark placeholders to psycopg placeholders and executes the schema statements transactionally.
+- Kept SQLite as the lightweight local/test backend. PostgreSQL URLs (including `postgresql+psycopg://`) now select the PostgreSQL driver.
+- Reworked case-insensitive email lookup to use portable LOWER() expressions and made the owner-column compatibility step PostgreSQL-aware.
+- Docker Compose now provisions PostgreSQL 16 and Redis, with health-gated API startup. The Compose credentials are development-only.
+- CI provisions PostgreSQL 16 and includes a real PostgreSQL initialization, account, project-membership, and paper CRUD integration test.
+- Important remaining work: Alembic-managed versioned migrations, PostgreSQL concurrency/transaction tests for all store operations, backup/restore, TLS/secret management, and production deployment validation. The current schema bootstrap is not a replacement for Alembic.
