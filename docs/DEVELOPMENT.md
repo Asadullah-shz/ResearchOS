@@ -277,3 +277,12 @@ Next: complete and verify SQLAlchemy/Alembic PostgreSQL persistence. The current
 - Production startup no longer attempts ad-hoc DDL. It requires an existing Alembic revision table and fails fast with the migration command when the database has not been migrated.
 - Development/test startup retains the lightweight schema bootstrap path.
 - The migration currently uses explicit SQL DDL with `IF NOT EXISTS`; future schema changes must be added as new forward migrations. Destructive downgrade is intended for controlled development/recovery only and must not be used as an unreviewed production rollback.
+
+
+## React researcher workspace — 2026-12-23
+
+- Added a Vite + React + TypeScript frontend with authenticated registration/login and project selection/creation.
+- Added working screens for Crossref search/import, LangGraph literature discovery, PDF ingestion, CSV registration and descriptive EDA, and revisioned manuscript editing with DOCX/LaTeX/PDF export.
+- Access tokens are held in sessionStorage for the active browser session. The API base URL is configurable through `VITE_API_URL`.
+- Added a frontend Docker Compose service and a Node 22 TypeScript/Vite production build step to Backend CI.
+- This is a functional MVP workspace, not the finished product UI. Remaining: manuscript library/history loading, citation selection UI, evidence graph visualization, workflow job progress, accessibility/E2E coverage, deployment-grade static hosting, and visual regression tests.
