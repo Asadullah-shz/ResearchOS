@@ -180,3 +180,15 @@ class LiteratureReviewResponse(BaseModel):
     candidates: list[dict]
     warnings: list[str]
     created_at: datetime
+
+
+class DatasetResponse(BaseModel):
+    id: str
+    project_id: str
+    filename: str
+    sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
+    byte_size: int = Field(gt=0)
+    row_count: int = Field(ge=1)
+    column_count: int = Field(ge=1)
+    column_schema: dict
+    created_at: datetime
