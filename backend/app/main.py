@@ -49,7 +49,12 @@ async def authenticate_and_authorize(request: Request, call_next):
 def enforce_auth_rate_limit(action: str, request: Request, email: str) -> None:
     client_ip = request.client.host if request.client else "unknown"
     try:
-        check_rate_limit(action, f"{client_ip}:{email.strip().lower()}", limit=5 if action == "login" else 3, window_seconds=900)
+        if action == "login":
+            check_rate_limit("login-ip", client_ip, limit=20, window_seconds=900)
+            check_rate_limit("login-account", email, limit=5, window_seconds=900)
+        else:
+            check_rate_limit("register-ip", client_ip, limit=10, window_seconds=900)
+            check_rate_limit("register-account", email, limit=3, window_seconds=900)
     except RateLimitExceeded as exc:
         raise HTTPException(429, "Too many authentication attempts; try again later", headers={"Retry-After": "900"}) from exc
     except RateLimiterUnavailable as exc:
