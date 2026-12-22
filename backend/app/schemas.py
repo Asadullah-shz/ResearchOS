@@ -192,3 +192,16 @@ class DatasetResponse(BaseModel):
     column_count: int = Field(ge=1)
     column_schema: dict
     created_at: datetime
+
+
+class DatasetAnalysisRequest(BaseModel):
+    max_rows: int = Field(default=100000, ge=1, le=100000)
+
+
+class DatasetAnalysisResponse(BaseModel):
+    id: str
+    project_id: str
+    dataset_id: str
+    status: Literal["candidate_unreviewed"]
+    result: dict
+    created_at: datetime
