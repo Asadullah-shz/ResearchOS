@@ -13,7 +13,7 @@ An evidence-grounded AI research workspace. ResearchOS aims to help researchers 
 - CSV dataset ingestion with bounded upload size, UTF-8 validation, row/column limits, duplicate-header and malformed-row checks, SHA-256 deduplication, conservative column type inference, and project-scoped metadata.
 - Deterministic exploratory data analysis with persisted numeric descriptive statistics, categorical frequency summaries, row bounds, and explicit scientific-interpretation warnings.
 - Revisioned manuscript workspace with optimistic concurrency, project-paper citation ID validation, and DOCX, LaTeX, and PDF export.
-- SQLite local development persistence and a PostgreSQL runtime adapter; Docker Compose provisions PostgreSQL and Redis, with CI exercising PostgreSQL CRUD.
+- SQLite local/test persistence and a PostgreSQL runtime adapter; Alembic migrations define the production schema, Docker Compose provisions PostgreSQL and Redis, and CI exercises migration plus PostgreSQL CRUD.
 - SQLite persistence for research projects, paper metadata, and project notes.
 - Project create/list/get foundation.
 - Paper metadata create/list with DOI uniqueness per project.
@@ -67,7 +67,7 @@ OpenAPI docs: http://localhost:8000/docs
 
 ## Next milestones
 
-1. Alembic-managed PostgreSQL schema migrations and production migration lifecycle; the current PostgreSQL adapter initializes its schema at application startup.
+1. Extend Alembic migration coverage, add safe schema/data migration procedures, and validate production backup/restore and rollback operations.
 2. Production proxy configuration, Redis operations, auth recovery, and security hardening.
 3. pgvector embeddings, hybrid semantic retrieval, reranking, and evaluation.
 4. LLM-assisted claim extraction and grounded literature synthesis with researcher-confirmed assessments.
