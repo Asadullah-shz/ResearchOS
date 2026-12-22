@@ -87,3 +87,20 @@ def test_password_verification_rejects_unbounded_or_malformed_hashes():
     assert not auth.verify_password("password", "pbkdf2_sha256$310000$" + salt + "$")
     short_salt = base64.urlsafe_b64encode(b"short").decode()
     assert not auth.verify_password("password", "pbkdf2_sha256$310000$" + short_salt + "$" + digest)
+
+
+
+def test_password_verification_rejects_non_base64_hash_bytes():
+    import base64
+
+    salt = base64.urlsafe_b64encode(b"s" * 16).decode()
+    digest = base64.urlsafe_b64encode(b"d" * 32).decode()
+
+    malformed_salt = salt[:4] + "!" + salt[4:]
+    malformed_digest = digest[:4] + "!" + digest[4:]
+    assert not auth.verify_password(
+        "password", "pbkdf2_sha256$310000$" + malformed_salt + "$" + digest
+    )
+    assert not auth.verify_password(
+        "password", "pbkdf2_sha256$310000$" + salt + "$" + malformed_digest
+    )
