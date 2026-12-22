@@ -75,3 +75,15 @@ def test_access_token_rejects_missing_or_invalid_required_claims(monkeypatch):
         )
         with pytest.raises(auth.AuthenticationError):
             auth.decode_access_token(signing_input + "." + signature)
+
+
+def test_password_verification_rejects_unbounded_or_malformed_hashes():
+    import base64
+
+    salt = base64.urlsafe_b64encode(b"s" * 16).decode()
+    digest = base64.urlsafe_b64encode(b"d" * 32).decode()
+
+    assert not auth.verify_password("password", "pbkdf2_sha256$999999999$" + salt + "$" + digest)
+    assert not auth.verify_password("password", "pbkdf2_sha256$310000$" + salt + "$")
+    short_salt = base64.urlsafe_b64encode(b"short").decode()
+    assert not auth.verify_password("password", "pbkdf2_sha256$310000$" + short_salt + "$" + digest)
