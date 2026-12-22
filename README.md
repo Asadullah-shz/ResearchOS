@@ -42,7 +42,7 @@ Copy the root `.env.example` to `.env` for configuration. Never commit secrets, 
 
 ## Run with Docker
 
-Docker Compose starts the API, PostgreSQL, and Redis services. The bundled database credentials are for local development only.
+Docker Compose starts the React web app, API, PostgreSQL, and Redis services. The bundled database credentials are for local development only.
 
 ```bash
 docker compose up --build
@@ -50,6 +50,16 @@ docker compose up --build
 
 API: http://localhost:8000
 OpenAPI docs: http://localhost:8000/docs
+
+## Frontend development
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+The Vite app defaults to `http://localhost:5173` and uses `VITE_API_URL` to locate the API. The default value is `http://localhost:8000/api/v1`.
 
 ## API endpoints (starter)
 
