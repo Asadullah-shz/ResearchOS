@@ -28,8 +28,10 @@ def verify_password(password: str, encoded: str) -> bool:
         iterations = int(rounds)
         if not 100_000 <= iterations <= 1_000_000:
             return False
-        salt = base64.urlsafe_b64decode(salt_text.encode())
-        expected = base64.urlsafe_b64decode(digest_text.encode())
+        # validate=True rejects ignored punctuation/non-alphabet bytes instead
+        # of silently decoding a malformed persisted credential.
+        salt = base64.b64decode(salt_text.encode(), altchars=b"-_", validate=True)
+        expected = base64.b64decode(digest_text.encode(), altchars=b"-_", validate=True)
         if len(salt) != 16 or len(expected) != hashlib.sha256().digest_size:
             return False
         actual = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations)
