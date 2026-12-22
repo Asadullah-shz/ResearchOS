@@ -7,13 +7,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from app.config import settings
 from app.auth import AuthenticationError, create_access_token, decode_access_token, hash_password, verify_password
-from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse, LiteratureReviewRequest, LiteratureReviewResponse, DatasetResponse
+from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse, LiteratureReviewRequest, LiteratureReviewResponse, DatasetResponse, DatasetAnalysisRequest, DatasetAnalysisResponse
 from app import store
 from app.academic_search import ProviderError, search_papers
 from app.llm_analysis import analyze_with_llm, ProviderDisabled, ProviderFailure
 from app.rate_limit import RateLimitExceeded, RateLimiterUnavailable, check_rate_limit
 from app.literature_workflow import run_literature_review
 from app.dataset_ingestion import DatasetValidationError, infer_csv_schema
+from app.dataset_analysis import analyze_dataset_file
 import hashlib
 
 app = FastAPI(title=settings.app_name, version="0.3.0", description="ResearchOS research workspace API")
@@ -138,6 +139,30 @@ def list_papers(project_id: str):
 def academic_paper_search(q: str = Query(min_length=2, max_length=300), source: str = Query(default="crossref", pattern="^(crossref|openalex)$"), page: int = Query(default=1, ge=1, le=100), per_page: int = Query(default=10, ge=1, le=20)):
     try: return search_papers(source, q.strip(), page, per_page)
     except ProviderError as exc: raise HTTPException(502, str(exc)) from exc
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/datasets/{{dataset_id}}/analysis", response_model=DatasetAnalysisResponse, status_code=201)
+def analyze_dataset(project_id: str, dataset_id: str, data: DatasetAnalysisRequest):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    dataset = store.get_dataset(project_id, dataset_id)
+    if not dataset:
+        raise HTTPException(404, "Dataset not found")
+    try:
+        result = analyze_dataset_file(dataset["file_path"], dataset["schema"], data.max_rows)
+    except FileNotFoundError as exc:
+        raise HTTPException(404, "Dataset source file is unavailable") from exc
+    saved = store.save_dataset_analysis(project_id, dataset_id, result)
+    return saved
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/datasets/{{dataset_id}}/analysis")
+def list_dataset_analyses(project_id: str, dataset_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    if not store.get_dataset(project_id, dataset_id):
+        raise HTTPException(404, "Dataset not found")
+    return store.list_dataset_analyses(project_id, dataset_id)
+
 
 @app.post(f"{settings.api_prefix}/projects/{{project_id}}/datasets/upload", response_model=DatasetResponse, status_code=201)
 async def upload_dataset(project_id: str, file: UploadFile = File(...)):
