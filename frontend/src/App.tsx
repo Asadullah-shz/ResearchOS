@@ -86,6 +86,7 @@ export default function App() {
         if (!active) return;
         const latest = items[0] || null;
         setManuscript(latest);
+        setIntegrity(null);
         if (latest) {
           setManuscriptTitle(latest.title);
           const firstSection = latest.sections[0];
@@ -94,6 +95,11 @@ export default function App() {
             setBody(firstSection.body);
             setSelectedCitationIds(firstSection.citations || []);
           }
+        } else {
+          setManuscriptTitle("Untitled research manuscript");
+          setHeading("Introduction");
+          setBody("");
+          setSelectedCitationIds([]);
         }
       })
       .catch((reason: Error) => { if (active) setError(reason.message); });
