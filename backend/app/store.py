@@ -4,6 +4,7 @@ from pathlib import Path
 from threading import Lock
 from uuid import uuid4
 from datetime import datetime, timezone
+from typing import Any
 from app.config import settings
 
 _lock = Lock()
@@ -11,10 +12,43 @@ _lock = Lock()
 def now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
-def connect() -> sqlite3.Connection:
+class PostgresConnection:
+    """Small DB-API compatibility layer for the store's parameterized SQL."""
+
+    def __init__(self, connection: Any):
+        self.connection = connection
+
+    def execute(self, query: str, params: tuple | list = ()):
+        return self.connection.execute(query.replace("?", "%s"), params)
+
+    def executescript(self, script: str) -> None:
+        for statement in script.split(";"):
+            if statement.strip():
+                self.execute(statement)
+
+    def __enter__(self):
+        self.connection.__enter__()
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return self.connection.__exit__(exc_type, exc_value, traceback)
+
+
+def connect():
     url = settings.database_url
+    if url.startswith(("postgresql://", "postgresql+psycopg://")):
+        import psycopg
+        from psycopg.rows import dict_row
+
+        normalized_url = url.replace("postgresql+psycopg://", "postgresql://", 1)
+        connection = psycopg.connect(
+            normalized_url,
+            row_factory=dict_row,
+            connect_timeout=5,
+        )
+        return PostgresConnection(connection)
     if not url.startswith("sqlite:///"):
-        raise RuntimeError("This initial runtime supports SQLite only; PostgreSQL adapter is not implemented yet.")
+        raise RuntimeError("DATABASE_URL must use SQLite or PostgreSQL")
     path = url.removeprefix("sqlite:///")
     if path != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -26,7 +60,7 @@ def connect() -> sqlite3.Connection:
 def init_db() -> None:
     with _lock, connect() as db:
         db.executescript("""
-        CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', research_question TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, owner_user_id TEXT REFERENCES users(id));
         CREATE TABLE IF NOT EXISTS project_members (project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, role TEXT NOT NULL CHECK(role IN ('owner','editor','viewer')), created_at TEXT NOT NULL, PRIMARY KEY(project_id,user_id));
         CREATE TABLE IF NOT EXISTS papers (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, title TEXT NOT NULL, authors TEXT NOT NULL DEFAULT '[]', year INTEGER, doi TEXT, abstract TEXT NOT NULL DEFAULT '', source_url TEXT, created_at TEXT NOT NULL, UNIQUE(project_id, doi));
@@ -50,11 +84,14 @@ def init_db() -> None:
         CREATE TABLE IF NOT EXISTS manuscript_revisions (id TEXT PRIMARY KEY, manuscript_id TEXT NOT NULL REFERENCES manuscripts(id) ON DELETE CASCADE, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, version INTEGER NOT NULL, content_json TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(manuscript_id, version));
         CREATE INDEX IF NOT EXISTS idx_manuscripts_project ON manuscripts(project_id, updated_at);
         """)
-        project_columns = {row["name"] for row in db.execute("PRAGMA table_info(projects)")}
-        if "owner_user_id" not in project_columns:
-            db.execute("ALTER TABLE projects ADD COLUMN owner_user_id TEXT REFERENCES users(id)")
+        if isinstance(db, sqlite3.Connection):
+            project_columns = {row["name"] for row in db.execute("PRAGMA table_info(projects)")}
+            if "owner_user_id" not in project_columns:
+                db.execute("ALTER TABLE projects ADD COLUMN owner_user_id TEXT REFERENCES users(id)")
+        else:
+            db.execute("ALTER TABLE projects ADD COLUMN IF NOT EXISTS owner_user_id TEXT REFERENCES users(id)")
 
-def row_dict(row: sqlite3.Row) -> dict:
+def row_dict(row: Any) -> dict:
     item = dict(row)
     for field in ("authors", "tags"):
         if field in item: item[field] = json.loads(item[field])
@@ -68,7 +105,7 @@ def create_user(email: str, password_hash: str) -> dict:
 
 def get_user_by_email(email: str) -> dict | None:
     with connect() as db:
-        row = db.execute("SELECT * FROM users WHERE email=? COLLATE NOCASE", (email,)).fetchone()
+        row = db.execute("SELECT * FROM users WHERE LOWER(email)=LOWER(?)", (email,)).fetchone()
         return dict(row) if row else None
 
 def create_project(data: dict, owner_user_id: str | None = None) -> dict:
