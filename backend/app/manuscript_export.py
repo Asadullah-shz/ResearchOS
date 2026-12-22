@@ -61,9 +61,7 @@ def export_manuscript(manuscript: dict, papers: list[dict], export_format: str, 
         ]
         for section in sorted(manuscript["sections"], key=lambda item: item.get("order", 0)):
             lines.append(r"\section*{" + _latex_escape(section["heading"]) + "}")
-            body = _latex_escape(section.get("body", "")).replace("
-", r"\par " + "
-")
+            body = _latex_escape(section.get("body", "")).replace("\n", r"\par " + "\n")
             body += _section_citation_text(section, numbers)
             lines.append(body)
         if references:
@@ -77,9 +75,7 @@ def export_manuscript(manuscript: dict, papers: list[dict], export_format: str, 
                 lines.append(r"\bibitem{ref" + str(number) + "} " + authors + ". " + title + ". " + str(year) + ". " + doi)
             lines.append(r"\end{thebibliography}")
         lines.append(r"\end{document}")
-        path.write_text("
-
-".join(lines), encoding="utf-8")
+        path.write_text("\n\n".join(lines), encoding="utf-8")
         return path
 
     if export_format == "docx":
@@ -110,8 +106,7 @@ def export_manuscript(manuscript: dict, papers: list[dict], export_format: str, 
             story.append(Paragraph(escape(section["heading"]), styles["Heading2"]))
             body = section.get("body", "") + _section_citation_text(section, numbers)
             if body:
-                story.append(Paragraph(escape(body).replace("
-", "<br/>"), styles["BodyText"]))
+                story.append(Paragraph(escape(body).replace("\n", "<br/>"), styles["BodyText"]))
             story.append(Spacer(1, 8))
         if references:
             story.append(Paragraph("References", styles["Heading1"]))
