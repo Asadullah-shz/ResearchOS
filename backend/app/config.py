@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     environment: str = "development"
     api_prefix: str = "/api/v1"
     database_url: str = "sqlite:///./researchos.db"
+    redis_url: str = "redis://localhost:6379/0"
     cors_origins: list[str] = ["http://localhost:5173"]
     max_upload_bytes: int = 20 * 1024 * 1024
     storage_dir: str = "./storage"
@@ -34,6 +35,9 @@ class Settings(BaseSettings):
             raise ValueError(
                 "database_url must use PostgreSQL in production; SQLite is development-only"
             )
+
+        if not self.redis_url.strip().lower().startswith(("redis://", "rediss://")):
+            raise ValueError("redis_url must use Redis in production")
 
         if any(origin.strip() == "*" for origin in self.cors_origins):
             raise ValueError("cors_origins must not contain a wildcard in production")
