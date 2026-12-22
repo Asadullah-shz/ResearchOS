@@ -1,5 +1,9 @@
 from app.academic_search import AcademicPaper
-from app import literature_workflow
+from app import literature_workflow, main as main_module
+from app.main import app
+from fastapi.testclient import TestClient
+
+client = TestClient(app)
 
 
 def test_literature_workflow_deduplicates_and_ranks(monkeypatch):
@@ -57,12 +61,6 @@ def test_literature_workflow_handles_empty_search(monkeypatch):
 
 
 def test_literature_review_api_persists_and_scopes_workflow(monkeypatch):
-    from fastapi.testclient import TestClient
-
-    from app import main as main_module
-    from app.main import app
-
-    client = TestClient(app)
     project = client.post("/api/v1/projects", json={"name": "Literature review test"})
     assert project.status_code == 201
     project_id = project.json()["id"]
