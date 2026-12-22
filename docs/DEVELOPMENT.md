@@ -215,3 +215,15 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - Remaining security work: distributed abuse controls for password reset/recovery when implemented, proxy-aware trusted client IP handling, operational Redis ACL/TLS/secrets, and monitoring.
 
 Next: complete and verify SQLAlchemy/Alembic PostgreSQL persistence. The current application data store still uses SQLite and must not be described as production-ready.
+
+
+## LangGraph literature-discovery workflow — 2026-12-23
+
+- Added a compiled LangGraph state graph with retrieval, DOI/title deduplication and lexical relevance ranking, and result summarization nodes.
+- Exposed project-scoped POST, list, and detail endpoints under `/api/v1/projects/{project_id}/literature/reviews`.
+- Persisted workflow output, provider, query, status, and timestamps in a project-scoped workflow_runs table. Existing SQLite databases create the table during normal startup.
+- Candidate records retain provider metadata, matched query terms, relevance score, and an explicit awaiting-researcher-screening status.
+- The workflow is intentionally described as literature discovery and triage, not a completed systematic review or scientific synthesis. It does not automatically include/exclude studies or assert study quality.
+- Added tests for DOI deduplication, relevance ordering, empty results, API persistence, and cross-project isolation.
+- CI must pass before this workflow is considered verified.
+- Remaining orchestration work: durable LangGraph checkpoint backend, async job execution, cancellation/retry controls, cost/time budgets, human approval transitions, and formal review protocol support.
