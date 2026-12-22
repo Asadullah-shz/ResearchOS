@@ -23,7 +23,14 @@ An evidence-grounded AI research workspace. ResearchOS aims to help researchers 
 - Import search results into a project with duplicate DOI protection.
 - Notes create/list.
 - PDF upload with size/type checks, encrypted/malformed PDF handling, SHA-256 deduplication, persistent document records, and PyMuPDF extraction.
-- Page-aware text chunking with chunk offsets, page/document provenance, and stable stored evidence references.\n- Project-scoped keyword evidence retrieval returning filename, page, chunk, and source offsets (lexical baseline; semantic/vector retrieval is not implemented yet).\n- Research claim records with explicit claim types and confidence labels; source passages can be linked as supports, contradicts, qualifies, or mentions.\n- Optional OpenAI-compatible LLM paper analysis from stored PDF chunks: structured summary, question, methods, population/dataset, findings, limitations, keywords, evidence statements, and uncertainty.\n- LLM analysis stays disabled unless `LLM_API_KEY` is configured; provider/model/timeout/output size are environment-controlled.\n- Model evidence references are validated against real document chunk IDs, and quoted passages must match source text exactly. Results are persisted as candidate/unreviewed and include review/context warnings; this is not scientific verification.\n- Evidence-link API returns the original passage, PDF filename, page number, and researcher assessment; deterministic integrity checks flag claims without evidence or with mixed/unassessed links.\n- Research integrity guardrail: evidence links and heuristic warnings are not proof of truth or formal citations; candidate relations require researcher review.
+- Page-aware text chunking with chunk offsets, page/document provenance, and stable stored evidence references.
+- Project-scoped keyword evidence retrieval returning filename, page, chunk, and source offsets (lexical baseline; semantic/vector retrieval is not implemented yet).
+- Research claim records with explicit claim types and confidence labels; source passages can be linked as supports, contradicts, qualifies, or mentions.
+- Optional OpenAI-compatible LLM paper analysis from stored PDF chunks: structured summary, question, methods, population/dataset, findings, limitations, keywords, evidence statements, and uncertainty.
+- LLM analysis stays disabled unless `LLM_API_KEY` is configured; provider/model/timeout/output size are environment-controlled.
+- Model evidence references are validated against real document chunk IDs, and quoted passages must match source text exactly. Results are persisted as candidate/unreviewed and include review/context warnings; this is not scientific verification.
+- Evidence-link API returns the original passage, PDF filename, page number, and researcher assessment; deterministic integrity checks flag claims without evidence or with mixed/unassessed links.
+- Research integrity guardrail: evidence links and heuristic warnings are not proof of truth or formal citations; candidate relations require researcher review.
 - Dockerfile and Docker Compose API service.
 - Starter API and mocked provider adapter tests.
 
@@ -93,7 +100,14 @@ The Vite app defaults to `http://localhost:5173` and uses `VITE_API_URL` to loca
 - `POST /api/v1/projects/{project_id}/manuscripts/{manuscript_id}/export` — export DOCX, LaTeX, or PDF
 - `POST /api/v1/projects/{project_id}/papers/upload` — store a PDF and create page-provenance chunks
 - `GET /api/v1/projects/{project_id}/documents` — list uploaded document metadata
-- `GET /api/v1/projects/{project_id}/documents/{document_id}/chunks` — inspect extracted chunks with page/offset provenance\n- `GET /api/v1/projects/{project_id}/evidence/search?q=methods&limit=8` — bounded lexical search across project PDF chunks\n- `POST /api/v1/projects/{project_id}/claims` — create a research claim or hypothesis\n- `GET /api/v1/projects/{project_id}/claims` — list project claims\n- `POST /api/v1/projects/{project_id}/claims/{claim_id}/evidence` — attach a source chunk and proposed relation\n- `GET /api/v1/projects/{project_id}/claims/{claim_id}/evidence` — show linked passages, page provenance, and evidence counts\n- `POST /api/v1/projects/{project_id}/documents/{document_id}/analysis` — optionally analyze up to 60 stored chunks; returns 503 when provider key is not configured\n- `GET /api/v1/projects/{project_id}/documents/{document_id}/analysis` — list persisted candidate analyses
+- `GET /api/v1/projects/{project_id}/documents/{document_id}/chunks` — inspect extracted chunks with page/offset provenance
+- `GET /api/v1/projects/{project_id}/evidence/search?q=methods&limit=8` — bounded lexical search across project PDF chunks
+- `POST /api/v1/projects/{project_id}/claims` — create a research claim or hypothesis
+- `GET /api/v1/projects/{project_id}/claims` — list project claims
+- `POST /api/v1/projects/{project_id}/claims/{claim_id}/evidence` — attach a source chunk and proposed relation
+- `GET /api/v1/projects/{project_id}/claims/{claim_id}/evidence` — show linked passages, page provenance, and evidence counts
+- `POST /api/v1/projects/{project_id}/documents/{document_id}/analysis` — optionally analyze up to 60 stored chunks; returns 503 when provider key is not configured
+- `GET /api/v1/projects/{project_id}/documents/{document_id}/analysis` — list persisted candidate analyses
 
 ## Next milestones
 
