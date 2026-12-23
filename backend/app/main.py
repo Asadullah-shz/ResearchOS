@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from app.config import settings
 from app.auth import AuthenticationError, create_access_token, decode_access_token, hash_password, verify_password
+from app.auth_rate_limit import AuthRateLimitExceeded, AuthRateLimitUnavailable, enforce_auth_rate_limit
 from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse
 from app import store
 from app.academic_search import ProviderError, search_papers
@@ -45,8 +46,23 @@ async def authenticate_and_authorize(request: Request, call_next):
 
 
 
+def _enforce_auth_rate_limit(request: Request, action: str) -> None:
+    client_ip = request.client.host if request.client else "unknown"
+    try:
+        enforce_auth_rate_limit(client_ip, action)
+    except AuthRateLimitExceeded as exc:
+        raise HTTPException(
+            429,
+            "Too many authentication attempts; try again later",
+            headers={"Retry-After": str(exc.retry_after)},
+        ) from exc
+    except AuthRateLimitUnavailable as exc:
+        raise HTTPException(503, "Authentication service is temporarily unavailable") from exc
+
+
 @app.post(f"{settings.api_prefix}/auth/register", response_model=UserResponse, status_code=201)
-def register(data: RegisterRequest):
+def register(request: Request, data: RegisterRequest):
+    _enforce_auth_rate_limit(request, "register")
     if store.get_user_by_email(data.email):
         raise HTTPException(409, "An account with this email already exists")
     try:
@@ -62,7 +78,8 @@ _DUMMY_PASSWORD_HASH = hash_password("researchos-dummy-login-verification")
 
 
 @app.post(f"{settings.api_prefix}/auth/login", response_model=TokenResponse)
-def login(data: LoginRequest):
+def login(request: Request, data: LoginRequest):
+    _enforce_auth_rate_limit(request, "login")
     user = store.get_user_by_email(data.email)
     password_hash = user["password_hash"] if user else _DUMMY_PASSWORD_HASH
     password_valid = verify_password(data.password, password_hash)
