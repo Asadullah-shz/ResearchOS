@@ -202,3 +202,13 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - Added regression tests for malformed salt and digest encodings while retaining the existing iteration and length bounds.
 - Commits: `73c89bd` (implementation), `2c63eb1` (tests). The push-triggered Backend CI run is the verification gate; no local test execution was available in this GitHub-only session.
 - Exact next task: verify pytest/Ruff, then implement shared Redis-backed authentication throttling and PostgreSQL/Alembic persistence.
+
+
+## Shared authentication rate limiting — 2026-12-23
+
+- Added Redis-backed fixed-window throttling for public registration and login endpoints: 5 registration attempts and 10 login attempts per client IP per 15-minute window.
+- Each attempt is counted with one atomic Redis Lua operation, so concurrent API workers share the same limit. Redis keys use a SHA-256 digest of the client IP and fixed action names; email addresses and raw IPs are not stored in keys.
+- Exceeded limits return HTTP 429 with a bounded `Retry-After` value. Redis errors fail closed with HTTP 503. Production settings now require a Redis URL; local development/test may omit Redis, while Docker Compose provisions a health-checked Redis service.
+- Added unit coverage for login/registration limits, key isolation, retry timing, unknown actions, missing production configuration, and Redis outage behavior. CI is the execution gate; this GitHub-only run did not execute pytest or Ruff locally.
+- Operational note: deployments behind a reverse proxy must configure trusted proxy handling at the ASGI/server boundary before relying on client IP-based quotas; the current limiter intentionally uses the direct ASGI peer address and does not trust arbitrary `X-Forwarded-For` headers.
+- Next: confirm the push-triggered Backend CI run passes `pytest -q` and `ruff check app tests`; then begin the SQLAlchemy/Alembic PostgreSQL persistence adapter and PostgreSQL integration tests.
