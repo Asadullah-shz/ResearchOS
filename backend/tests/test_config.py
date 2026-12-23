@@ -10,6 +10,7 @@ def production_settings(**overrides):
         "environment": "production",
         "auth_secret_key": "a-production-secret-that-is-not-the-default",
         "database_url": "postgresql+psycopg://researchos:password@db/researchos",
+        "auth_rate_limit_redis_url": "redis://redis:6379/0",
     }
     values.update(overrides)
     return Settings(**values)
@@ -23,6 +24,12 @@ def test_production_rejects_default_auth_secret():
 def test_production_accepts_configured_auth_secret():
     settings = production_settings()
     assert settings.environment == "production"
+    assert settings.auth_rate_limit_redis_url == "redis://redis:6379/0"
+
+
+def test_production_requires_shared_auth_rate_limit_store():
+    with pytest.raises(ValidationError, match="auth_rate_limit_redis_url must be configured"):
+        production_settings(auth_rate_limit_redis_url="")
 
 
 def test_development_keeps_local_default_secret():
