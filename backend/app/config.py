@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     llm_max_output_tokens: int = 2500
     auth_secret_key: str = "development-only-change-me"
     auth_token_minutes: int = 60
+    auth_rate_limit_redis_url: str = ""
 
     @model_validator(mode="after")
     def validate_production_settings(self) -> "Settings":
@@ -34,6 +35,9 @@ class Settings(BaseSettings):
             raise ValueError(
                 "database_url must use PostgreSQL in production; SQLite is development-only"
             )
+
+        if not self.auth_rate_limit_redis_url.strip():
+            raise ValueError("auth_rate_limit_redis_url must be configured in production")
 
         if any(origin.strip() == "*" for origin in self.cors_origins):
             raise ValueError("cors_origins must not contain a wildcard in production")
