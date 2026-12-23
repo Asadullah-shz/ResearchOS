@@ -1,8 +1,6 @@
 import pytest
 
 from app import auth_rate_limit
-from app.config import Settings
-
 
 class FakeRedis:
     def __init__(self, failure=None):
