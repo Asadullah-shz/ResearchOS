@@ -214,3 +214,12 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - Next: confirm the push-triggered Backend CI run passes `pytest -q` and `ruff check app tests`; then begin the SQLAlchemy/Alembic PostgreSQL persistence adapter and PostgreSQL integration tests.
 
 - CI sequencing note — 2026-12-23: the first test-only push was collected before the Redis dependency commit reached the branch, so that intermediate run failed import collection with `ModuleNotFoundError: redis`. The dependency is now declared in `backend/pyproject.toml`; subsequent branch runs include it. The final branch-head run remains the acceptance gate.
+
+
+## Redis rate-limit TTL recovery — 2026-12-24
+
+- Hardened the atomic Redis Lua limiter so an existing counter key with a missing/invalid expiry is repaired inside the same script before returning its retry window. This prevents a malformed or legacy persistent counter from locking a client IP out indefinitely while retaining atomic increments and fail-closed Redis errors.
+- Added regression coverage for a pre-existing counter with no TTL and retained the login/register threshold, hashed-key isolation, and Redis outage tests.
+- Commits on the existing `Development` branch: `747ae81` (implementation) and `78608f1` (regression test).
+- Verification: this GitHub connector run did not execute pytest or Ruff locally. The test is added but must be confirmed by the push-triggered Backend CI; do not treat it as passed until that run completes.
+- Exact next task: implement the SQLAlchemy 2/PostgreSQL persistence adapter and Alembic migration against the existing SQLite store contract, then add PostgreSQL 16 integration coverage for schema upgrade/downgrade, uniqueness, foreign keys, and project/user isolation. Keep SQLite tests working. Do not copy or merge the unmerged draft PR #3; implement and verify directly on `Development`.
