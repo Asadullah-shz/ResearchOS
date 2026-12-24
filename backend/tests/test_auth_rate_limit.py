@@ -2,10 +2,12 @@ import pytest
 
 from app import auth_rate_limit
 
+
 class FakeRedis:
     def __init__(self, failure=None):
         self.calls = []
         self.counts = {}
+        self.ttls = {}
         self.failure = failure
 
     def eval(self, script, key_count, key, window):
@@ -13,7 +15,11 @@ class FakeRedis:
             raise self.failure
         self.calls.append((script, key_count, key, window))
         self.counts[key] = self.counts.get(key, 0) + 1
-        return [self.counts[key], window]
+        ttl = self.ttls.get(key, window)
+        if ttl < 0:
+            self.ttls[key] = window
+            ttl = window
+        return [self.counts[key], ttl]
 
 
 def test_login_limit_is_atomic_and_returns_retry_after(monkeypatch):
@@ -49,6 +55,20 @@ def test_register_limit_and_client_action_keys_are_isolated(monkeypatch):
     assert len(set(keys)) == 3
     assert all("192.0.2." not in key for key in keys)
     assert all("@" not in key for key in keys)
+
+
+def test_existing_rate_limit_key_without_ttl_gets_expiring_window(monkeypatch):
+    redis = FakeRedis()
+    monkeypatch.setattr(auth_rate_limit.settings, "auth_rate_limit_redis_url", "redis://test/0")
+    key = "researchos:auth:rate:v1:login:" + "a" * 32
+    redis.counts[key] = 3
+    redis.ttls[key] = -1
+
+    auth_rate_limit.enforce_auth_rate_limit("192.0.2.10", "login", redis)
+
+    script = redis.calls[0][0]
+    assert "if ttl < 0 then" in script
+    assert redis.ttls[key] == auth_rate_limit.WINDOW_SECONDS
 
 
 def test_missing_redis_is_disabled_only_outside_production(monkeypatch):
