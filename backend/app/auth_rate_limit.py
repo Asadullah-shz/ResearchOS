@@ -11,10 +11,12 @@ WINDOW_SECONDS = 15 * 60
 LIMITS = {"login": 10, "register": 5}
 _INCR_SCRIPT = """
 local count = redis.call("INCR", KEYS[1])
-if count == 1 then
+local ttl = redis.call("TTL", KEYS[1])
+if ttl < 0 then
     redis.call("EXPIRE", KEYS[1], ARGV[1])
+    ttl = redis.call("TTL", KEYS[1])
 end
-return {count, redis.call("TTL", KEYS[1])}
+return {count, ttl}
 """
 
 
@@ -53,8 +55,10 @@ def enforce_auth_rate_limit(
 ) -> None:
     """Apply a fixed-window limit using one atomic Redis operation.
 
-    Only fixed action names and a one-way IP digest enter Redis keys. Email
-    addresses and raw client IPs are never persisted in rate-limit keys.
+    Missing/invalid TTLs are repaired atomically so a malformed legacy key
+    cannot lock an address out indefinitely. Only fixed action names and a
+    one-way IP digest enter Redis keys; raw IPs and email addresses are never
+    persisted in rate-limit keys.
     """
     if action not in LIMITS:
         raise ValueError("Unsupported authentication rate-limit action")
