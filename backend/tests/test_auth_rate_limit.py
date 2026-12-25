@@ -17,6 +17,7 @@ class FakeRedis:
         self.counts[key] = self.counts.get(key, 0) + 1
         ttl = self.ttls.get(key, window)
         if ttl < 0:
+            # Mirror the Lua script's EXPIRE + TTL repair behavior.
             self.ttls[key] = window
             ttl = window
         return [self.counts[key], ttl]
