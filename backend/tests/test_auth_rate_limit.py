@@ -1,3 +1,5 @@
+import hashlib
+
 import pytest
 
 from app import auth_rate_limit
@@ -61,7 +63,8 @@ def test_register_limit_and_client_action_keys_are_isolated(monkeypatch):
 def test_existing_rate_limit_key_without_ttl_gets_expiring_window(monkeypatch):
     redis = FakeRedis()
     monkeypatch.setattr(auth_rate_limit.settings, "auth_rate_limit_redis_url", "redis://test/0")
-    key = "researchos:auth:rate:v1:login:" + "a" * 32
+    ip_digest = hashlib.sha256(b"192.0.2.10").hexdigest()[:32]
+    key = "researchos:auth:rate:v1:login:" + ip_digest
     redis.counts[key] = 3
     redis.ttls[key] = -1
 
