@@ -223,3 +223,11 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - Commits on the existing `Development` branch: `747ae81` (implementation) and `78608f1` (regression test).
 - Verification: this GitHub connector run did not execute pytest or Ruff locally. The test is added but must be confirmed by the push-triggered Backend CI; do not treat it as passed until that run completes.
 - Exact next task: implement the SQLAlchemy 2/PostgreSQL persistence adapter and Alembic migration against the existing SQLite store contract, then add PostgreSQL 16 integration coverage for schema upgrade/downgrade, uniqueness, foreign keys, and project/user isolation. Keep SQLite tests working. Do not copy or merge the unmerged draft PR #3; implement and verify directly on `Development`.
+
+
+## Redis TTL regression test repair — 2026-12-25
+
+- Re-read the current `Development` branch and its latest CI run before editing. The branch-head workflow run `51608840038` failed after 61 tests passed because the in-memory `FakeRedis` test double incremented its counter but did not emulate the Lua script's `EXPIRE` call for a pre-existing key without TTL. The production Lua script already performs the TTL repair; the failure was in the test double, not the Redis implementation.
+- Updated `FakeRedis.eval` to mirror the script's missing-TTL repair semantics, so the regression test now verifies the intended behavior without changing production code.
+- Verification: the preceding CI run on `df310829` failed with 1 test failure / 61 passed; this new commit triggers a fresh Backend CI run. No local test execution was available through the GitHub connector. Do not mark the gate green until the new run completes both pytest and Ruff.
+- Next exact task: once CI is green, implement PostgreSQL persistence using SQLAlchemy 2 and Alembic on this same `Development` branch, with PostgreSQL 16 integration tests for migration upgrade/downgrade and project/user isolation. The currently tracked `backend/app/store.py` is SQLite-only; production settings validation is not a PostgreSQL adapter.
