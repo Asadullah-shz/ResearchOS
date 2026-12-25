@@ -231,3 +231,8 @@ Added a PDF ingestion integration test that uploads a document to one project an
 - Updated `FakeRedis.eval` to mirror the script's missing-TTL repair semantics, so the regression test now verifies the intended behavior without changing production code.
 - Verification: the preceding CI run on `df310829` failed with 1 test failure / 61 passed; this new commit triggers a fresh Backend CI run. No local test execution was available through the GitHub connector. Do not mark the gate green until the new run completes both pytest and Ruff.
 - Next exact task: once CI is green, implement PostgreSQL persistence using SQLAlchemy 2 and Alembic on this same `Development` branch, with PostgreSQL 16 integration tests for migration upgrade/downgrade and project/user isolation. The currently tracked `backend/app/store.py` is SQLite-only; production settings validation is not a PostgreSQL adapter.
+
+
+### Follow-up correction — 2026-12-25
+
+A closer read of the failed assertion showed the test's seeded Redis key used a literal placeholder digest rather than the SHA-256-derived digest used by enforce_auth_rate_limit("192.0.2.10", ...). The fake Redis behavior was already correct; the test inspected a different key from the one the implementation incremented. Corrected the fixture to derive the exact digest with SHA-256. The prior note attributing the failure to missing FakeRedis Lua emulation was inaccurate; this correction supersedes that diagnosis. Commit 54a5a1e only clarified the existing fake behavior and did not resolve the failing assertion. The latest commit triggers a new CI run; verify pytest and Ruff before considering the regression closed.
