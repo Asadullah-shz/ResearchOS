@@ -50,3 +50,17 @@ def test_assessment_helpers_are_conservative():
     warnings = draft_integrity_warnings([{"evidence": [], "assessment_status": "unassessed"}])
     assert any("no linked source evidence" in warning for warning in warnings)
     assert any("cannot establish truth" in warning for warning in warnings)
+
+
+def test_store_rejects_claim_from_another_project(monkeypatch, tmp_path):
+    project, chunk = seed_project_and_chunk(monkeypatch, tmp_path)
+    other = store.create_project({"name": "Other claim owner"})
+    foreign_claim = store.create_evidence_claim(other["id"], {
+        "claim_text": "A claim that belongs to another project", "claim_type": "finding"
+    })
+
+    import pytest
+    with pytest.raises(ValueError, match="Claim not found in this project"):
+        store.link_claim_evidence(
+            project["id"], foreign_claim["id"], chunk["id"], "supports", "candidate", "scope test"
+        )
