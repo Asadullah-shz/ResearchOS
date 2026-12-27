@@ -145,7 +145,7 @@ The Vite app defaults to `http://localhost:5173` and uses `VITE_API_URL` to loca
 
 ## Podman deployment
 
-Install Podman Desktop (Windows/macOS) or Podman Engine plus `podman-compose` (Linux), then run:
+Install Podman Desktop (Windows/macOS), then install the `podman-compose` provider (`pip install podman-compose`) if it is not already available. On Linux, install Podman Engine and `podman-compose`. Then run:
 
 ```bash
 podman machine start
