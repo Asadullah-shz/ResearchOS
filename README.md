@@ -10,7 +10,7 @@ An evidence-grounded AI research workspace. ResearchOS aims to help researchers 
 - Email/password registration and login with bounded PBKDF2 verification, signed JWTs, and project membership roles.
 - Shared Redis-backed fixed-window rate limiting for login and registration; Redis failures fail closed.
 - LangGraph literature-discovery workflow: retrieve Crossref/OpenAlex records, deduplicate by DOI/title, rank by transparent lexical overlap, and persist researcher-screening candidates.
-- CSV and Parquet dataset ingestion with bounded upload size, format-aware validation, row/column limits, duplicate-column checks, SHA-256 deduplication, conservative type inference, and project-scoped metadata.
+- CSV, Parquet, JSON, JSONL, and XLSX dataset ingestion with bounded upload size, format-aware validation, row/column limits, duplicate-column checks, SHA-256 deduplication, conservative type inference, and project-scoped metadata.
 - Deterministic exploratory data analysis with persisted numeric descriptive statistics, categorical frequency summaries, row bounds, and explicit scientific-interpretation warnings.
 - Versioned research protocols with immutable content hashes, owner-only milestone approvals, revision history, duplicate-pending-approval protection, and approval decisions bound to the exact protocol version.
 - Durable research workflow queue with SQLite/PostgreSQL persistence, leased worker claims, append-only lifecycle events, immutable SHA-256 checkpoints, bounded retries with exponential backoff, cancellation, and owner-controlled literature-review approval. Start the separate worker with `python -m app.workflow_worker --poll-seconds 5` from `backend/`.
@@ -108,7 +108,7 @@ The Vite app defaults to `http://localhost:5173` and uses `VITE_API_URL` to loca
 - `POST /api/v1/projects/{project_id}/approvals/{approval_id}/decision` — project-owner approval, change request, or rejection
 - `GET /api/v1/projects/{project_id}/literature/reviews` — list literature workflows
 - `GET /api/v1/projects/{project_id}/literature/reviews/{workflow_id}` — retrieve a saved workflow
-- `POST /api/v1/projects/{project_id}/datasets/upload` — validate and register a CSV or Parquet dataset
+- `POST /api/v1/projects/{project_id}/datasets/upload` — validate and register a CSV, Parquet, JSON, JSONL, or XLSX dataset
 - `GET /api/v1/projects/{project_id}/datasets` — list dataset metadata and inferred schemas
 - `GET /api/v1/projects/{project_id}/datasets/{dataset_id}` — retrieve dataset metadata
 - `POST /api/v1/projects/{project_id}/datasets/{dataset_id}/analysis` — run descriptive EDA
