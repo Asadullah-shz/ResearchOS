@@ -465,7 +465,7 @@ export default function App() {
     const form = new FormData(); form.append("file", csv); form.append("source_url", datasetSourceUrl); form.append("license", datasetLicense); setBusy(true); setError("");
     try {
       const result = await api<Dataset>("/projects/" + projectId + "/datasets/upload", token, { method: "POST", body: form });
-      setDataset(result); setEda(null); setNotice("Registered " + result.filename + " with " + result.row_count + " rows.");
+      setDataset(result); setDatasets((current) => [result, ...current.filter((item) => item.id !== result.id)]); setEda(null); setNotice("Registered " + result.filename + " with " + result.row_count + " rows.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Dataset upload failed"); }
     finally { setBusy(false); }
   }
