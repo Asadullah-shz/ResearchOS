@@ -88,3 +88,32 @@ def test_pdf_renders_markdown_without_leaking_syntax(tmp_path):
     assert "###" not in text
     assert "**" not in text
     assert chr(96) not in text
+
+
+def test_pdf_strips_jats_xml_hides_ccs_in_apa7_and_rounds_table_floats(tmp_path):
+    manuscript, papers = sample()
+    manuscript["sections"].append({"heading": "CCS Concepts", "body": "ACM only.", "order": 5, "citations": []})
+    manuscript["sections"][1]["body"] = "<jats:p>Clean abstract text.</jats:p>"
+    manuscript["sections"][3]["tables"][0]["rows"] = [["Random Forest", "0.4649596225015141"]]
+    path = export_manuscript(manuscript, papers, "pdf", str(tmp_path / "apa_clean.pdf"), "apa7_manuscript_v1")
+    document = fitz.open(path)
+    text = "\n".join(page.get_text() for page in document)
+    document.close()
+
+    assert "<jats:p>" not in text
+    assert "</jats:p>" not in text
+    assert "Clean abstract text." in text
+    assert "CCS Concepts" not in text
+    assert "I. Introduction" not in text
+    assert "0.4650" in text
+    assert "0.4649596225015141" not in text
+
+
+def test_latex_strips_jats_and_converts_markdown_bold(tmp_path):
+    manuscript, papers = sample()
+    manuscript["sections"][0]["body"] = "**Background:** <jats:p>Study summary.</jats:p>"
+    path = export_manuscript(manuscript, papers, "latex", str(tmp_path / "clean.tex"), "ieee_conference_v1")
+    text = path.read_text(encoding="utf-8")
+    assert r"\textbf{Background:}" in text
+    assert "<jats:p>" not in text
+    assert "**" not in text

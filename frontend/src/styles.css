@@ -78,7 +78,8 @@ textarea{resize:vertical;line-height:1.6}
 .result-card p{margin-bottom:5px}
 .result-meta{display:flex;justify-content:space-between;color:#88a8d3;font-size:10px;margin-bottom:8px}
 .text-button{border:0;background:transparent;color:#a9c9fa;padding:7px 0;font-size:11px;font-weight:700}
-.info-note{margin-top:20px;padding:13px 14px;border-left:2px solid #7599c8;background:#17273b;color:#9aacc3;font-size:11px;line-height:1.6}
+.info-note{margin-top:20px;padding:13px 14px;border-left:2px solid #7599c8;background:#17273b;color:#9aacc3;font-size:11px;line-height:1.6;overflow-wrap:anywhere;word-break:break-word}
+.info-note pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;margin:6px 0}
 .dataset-summary{margin-top:24px;padding-top:18px;border-top:1px solid #293a51}
 .dataset-summary ul{padding:0;list-style:none;display:grid;gap:9px}
 .dataset-summary li{display:flex;justify-content:space-between;gap:10px;font-size:11px;color:#d9e3f1}

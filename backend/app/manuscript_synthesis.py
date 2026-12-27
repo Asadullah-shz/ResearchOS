@@ -54,19 +54,39 @@ def _experiment_record(experiment: dict, run: dict) -> str:
     return "\n".join(lines)
 
 
+_STOPWORDS = {
+    "which", "what", "when", "where", "how", "why", "who", "whose", "whom",
+    "with", "from", "into", "onto", "over", "under", "across", "between",
+    "among", "using", "used", "based", "through", "during", "after", "before",
+    "that", "this", "these", "those", "their", "there", "have", "has", "had",
+    "were", "was", "are", "being", "been", "most", "more", "less", "very",
+    "strongly", "significantly", "study", "paper", "research", "approach",
+    "analysis", "results", "data", "for", "and", "the", "does", "can", "may",
+}
+
+
+def _clean_abstract(text: str) -> str:
+    """Remove JATS/HTML markup tags and normalize whitespace in provider abstracts."""
+    cleaned = re.sub(r"</?[A-Za-z][A-Za-z0-9:_-]*(?:\s[^>]*)?>", " ", text or "")
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
 def build_evidence_grounded_sections(plan: dict, papers: list[dict], experiments: list[dict], store, project_id: str) -> list[dict]:
     content = plan["content"]
     question = content.get("research_question", "Research question not recorded.")
     objectives = content.get("objectives", [])
     hypotheses = content.get("hypotheses", [])
-    keywords = list(dict.fromkeys(re.findall(r"[A-Za-z][A-Za-z0-9-]{2,}", question)))[:8]
+    keywords = [
+        word for word in dict.fromkeys(re.findall(r"[A-Za-z][A-Za-z0-9-]{2,}", question))
+        if word.lower() not in _STOPWORDS
+    ][:8]
 
     paper_records = []
     for index, paper in enumerate(papers, 1):
         authors = ", ".join(paper.get("authors") or []) or "Authors not recorded"
         year = paper.get("year") or "n.d."
         doi = paper.get("doi")
-        paper_abstract = (paper.get("abstract") or "").strip()
+        paper_abstract = _clean_abstract(paper.get("abstract") or "")
         record = f"[{index}] {paper.get('title', 'Untitled')} — {authors} ({year})"
         if doi:
             record += f". DOI: https://doi.org/{doi}"

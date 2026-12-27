@@ -44,6 +44,7 @@ export default function App() {
   const [tab, setTab] = useState("Overview");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [synthesisWarnings, setSynthesisWarnings] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [reviewQuery, setReviewQuery] = useState("");
   const [literatureProvider, setLiteratureProvider] = useState("crossref");
@@ -119,6 +120,23 @@ export default function App() {
   }, [token]);
 
   useEffect(() => {
+    setSavedPapers([]);
+    setDataset(null);
+    setDatasets([]);
+    setDatasetValidation(null);
+    setSplitManifest(null);
+    setEda(null);
+    setExperiments([]);
+    setExperimentRuns(null);
+    setResearchPlan(null);
+    setApprovals([]);
+    setWorkflows([]);
+    setSelectedWorkflow(null);
+    setWorkflowEvents([]);
+    setWorkflowCandidates([]);
+    setManuscript(null);
+    setIntegrity(null);
+    setSynthesisWarnings([]);
     if (!token || !projectId) return;
     let active = true;
     api<SavedPaper[]>("/projects/" + projectId + "/papers", token)
@@ -411,6 +429,7 @@ export default function App() {
         }),
       });
       setNotice("Candidate paper saved to the project library.");
+      api<SavedPaper[]>("/projects/" + projectId + "/papers", token).then(setSavedPapers).catch(() => {});
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save candidate"); }
   }
 
@@ -431,6 +450,7 @@ export default function App() {
         method: "POST", body: JSON.stringify({ provider: "crossref", provider_id: paper.doi || paper.title, ...paper }),
       });
       setNotice("Paper saved to project library.");
+      api<SavedPaper[]>("/projects/" + projectId + "/papers", token).then(setSavedPapers).catch(() => {});
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save paper"); }
   }
 
@@ -644,7 +664,7 @@ export default function App() {
       if (first) { setSectionOrder(first.order); setHeading(first.heading); setBody(first.body); setSelectedCitationIds(first.citations || []); }
       setApprovals((items) => [result.findings_approval, ...items]);
       setNotice("Candidate manuscript synthesized. Review the G5 findings approval and every generated section.");
-      setError(result.warnings.join(" "));
+      setSynthesisWarnings(result.warnings || []);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not synthesize manuscript"); }
     finally { setBusy(false); }
   }
@@ -690,7 +710,8 @@ export default function App() {
       if (!response.ok) throw new Error("Export failed: " + response.status);
       const url = URL.createObjectURL(await response.blob());
       const anchor = document.createElement("a");
-      anchor.href = url; anchor.download = "researchos-manuscript-v" + manuscript.version + "." + format; anchor.click();
+      const ext = format === "latex" ? "tex" : format;
+      anchor.href = url; anchor.download = "researchos-manuscript-v" + manuscript.version + "." + ext; anchor.click();
       URL.revokeObjectURL(url); setNotice(format.toUpperCase() + " export generated.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Export failed"); }
     finally { setBusy(false); }
@@ -925,7 +946,7 @@ export default function App() {
           </section>
         </div>}
 
-        {tab === "Manuscripts" && projectId && <section className="panel narrow-panel"><p className="eyebrow">PUBLICATION WORKSPACE</p><h2>Revisioned manuscript</h2><p className="muted">Generate an evidence-grounded candidate from an approved protocol and completed experiments, then review and revise it.</p><div className="info-note">R6 synthesis requires an approved protocol. It records machine results and source IDs without inventing interpretations or treating metadata as verified evidence.</div><button className="secondary" onClick={synthesizeManuscript} disabled={busy || researchPlan?.status !== "approved"}>Generate candidate manuscript (R6)</button><form className="stack-form" onSubmit={saveManuscript}><label>Manuscript title<input value={manuscriptTitle} onChange={(event) => setManuscriptTitle(event.target.value)} required /></label>{manuscript && <label>Section to edit<select value={sectionOrder} onChange={(event) => { const order = Number(event.target.value); const item = manuscript.sections.find((entry) => entry.order === order); if (item) { setSectionOrder(order); setHeading(item.heading); setBody(item.body); setSelectedCitationIds(item.citations || []); } }}>{manuscript.sections.map((item) => <option key={item.order} value={item.order}>{item.heading}</option>)}</select></label>}<label>Section heading<input value={heading} onChange={(event) => setHeading(event.target.value)} required /></label><label>Section content<textarea value={body} onChange={(event) => setBody(event.target.value)} rows={10} placeholder="Write your research section…" /></label><button className="primary" disabled={busy}>{manuscript ? "Save revision " + (manuscript.version + 1) : "Create manuscript"}</button></form>
+        {tab === "Manuscripts" && projectId && <section className="panel narrow-panel"><p className="eyebrow">PUBLICATION WORKSPACE</p><h2>Revisioned manuscript</h2><p className="muted">Generate an evidence-grounded candidate from an approved protocol and completed experiments, then review and revise it.</p><div className="info-note">R6 synthesis requires an approved protocol. It records machine results and source IDs without inventing interpretations or treating metadata as verified evidence.</div>{synthesisWarnings.length > 0 && <div className="info-note"><strong>Synthesis review reminders</strong><p>{synthesisWarnings.join(" ")}</p></div>}<button className="secondary" onClick={synthesizeManuscript} disabled={busy || researchPlan?.status !== "approved"}>Generate candidate manuscript (R6)</button><form className="stack-form" onSubmit={saveManuscript}><label>Manuscript title<input value={manuscriptTitle} onChange={(event) => setManuscriptTitle(event.target.value)} required /></label>{manuscript && <label>Section to edit<select value={sectionOrder} onChange={(event) => { const order = Number(event.target.value); const item = manuscript.sections.find((entry) => entry.order === order); if (item) { setSectionOrder(order); setHeading(item.heading); setBody(item.body); setSelectedCitationIds(item.citations || []); } }}>{manuscript.sections.map((item) => <option key={item.order} value={item.order}>{item.heading}</option>)}</select></label>}<label>Section heading<input value={heading} onChange={(event) => setHeading(event.target.value)} required /></label><label>Section content<textarea value={body} onChange={(event) => setBody(event.target.value)} rows={10} placeholder="Write your research section…" /></label><button className="primary" disabled={busy}>{manuscript ? "Save revision " + (manuscript.version + 1) : "Create manuscript"}</button></form>
           <div className="citation-picker"><h3>Link project papers to this section</h3><p className="tiny muted">Select saved papers to include in the section bibliography.</p>
             {savedPapers.length ? savedPapers.map((paper) => <label className="citation-option" key={paper.id}><input type="checkbox" checked={selectedCitationIds.includes(paper.id)} onChange={(event) => setSelectedCitationIds((current) => event.target.checked ? [...current, paper.id] : current.filter((id) => id !== paper.id))} /><span><strong>{paper.title}</strong><small>{paper.authors.join(", ")} · {paper.year || "Year n/a"}</small></span></label>) : <p className="tiny muted">No saved papers yet. Search and save papers in the Literature tab.</p>}
           </div>

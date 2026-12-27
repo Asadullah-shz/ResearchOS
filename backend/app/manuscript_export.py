@@ -14,10 +14,10 @@ from docx.shared import Inches, Pt
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
+from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT
 from reportlab.lib.pagesizes import A4, letter
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-from reportlab.platypus import (BaseDocTemplate, Frame, PageTemplate, Paragraph, Spacer, Table, TableStyle, ListFlowable, ListItem, Preformatted)
+from reportlab.platypus import (BaseDocTemplate, Frame, Image, PageTemplate, Paragraph, Spacer, Table, TableStyle, ListFlowable, ListItem, Preformatted)
 
 from app.publication_templates import get_template
 
@@ -44,6 +44,64 @@ def _section_citations(section: dict, papers_by_id: dict, numbers: dict, style: 
     items = [_citation_text(papers_by_id[pid], numbers[pid], style)
              for pid in section.get("citations", []) if pid in papers_by_id]
     return " " + ", ".join(dict.fromkeys(items)) if items else ""
+
+
+def _strip_markup_tags(value: str) -> str:
+    """Strip JATS/HTML/XML tags from provider metadata (e.g. <jats:p>) safely."""
+    cleaned = re.sub(r"</?[A-Za-z][A-Za-z0-9:_-]*(?:\s[^>]*)?>", " ", value or "")
+    return re.sub(r"[ \t]+", " ", cleaned)
+
+
+def _format_cell(value: object) -> str:
+    """Round long bare floats in tables to 4 decimals while preserving scientific notation and text."""
+    text = str(value)
+    if re.fullmatch(r"-?\d+\.\d{6,}", text.strip()):
+        try:
+            return f"{float(text):.4f}"
+        except ValueError:
+            return text
+    return text
+
+
+def _latex_inline(value: str) -> str:
+    """Convert basic Markdown inline formatting to LaTeX commands after stripping XML tags."""
+    text = _strip_markup_tags(value)
+    tokens: list[tuple[str, str]] = []
+
+    def stash(cmd: str, inner: str) -> str:
+        idx = len(tokens)
+        tokens.append((cmd, inner))
+        return f"\x00TK{idx}\x00"
+
+    text = re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: stash("textbf", m.group(1) or m.group(2)), text)
+    text = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", lambda m: stash("textit", m.group(1)), text)
+    text = re.sub(r"\x60([^\x60\n]+)\x60", lambda m: stash("texttt", m.group(1)), text)
+    escaped = _latex_escape(text)
+    for idx, (cmd, inner) in enumerate(tokens):
+        escaped = escaped.replace(_latex_escape(f"\x00TK{idx}\x00"), "\\" + cmd + "{" + _latex_escape(inner) + "}")
+    return escaped
+
+
+def _add_docx_markdown_runs(paragraph, value: str) -> None:
+    """Append Word runs honoring **bold**, *italic* and `code` markers after stripping XML tags."""
+    text = _strip_markup_tags(value)
+    pattern = re.compile(r"(\*\*(.+?)\*\*|__(.+?)__|\*([^*\n]+)\*|\x60([^\x60\n]+)\x60)")
+    pos = 0
+    for match in pattern.finditer(text):
+        if match.start() > pos:
+            paragraph.add_run(text[pos:match.start()])
+        if match.group(2) is not None or match.group(3) is not None:
+            run = paragraph.add_run(match.group(2) or match.group(3))
+            run.bold = True
+        elif match.group(4) is not None:
+            run = paragraph.add_run(match.group(4))
+            run.italic = True
+        elif match.group(5) is not None:
+            run = paragraph.add_run(match.group(5))
+            run.font.name = "Courier New"
+        pos = match.end()
+    if pos < len(text):
+        paragraph.add_run(text[pos:])
 
 
 def _latex_escape(value: str) -> str:
@@ -103,20 +161,22 @@ def _latex_export(manuscript: dict, references: list[dict], path: Path, template
     abstract = next((s for s in sections if s["heading"].casefold() == "abstract"), None)
     if abstract:
         lines.append(r"\begin{abstract}")
-        lines.append(_latex_escape(abstract.get("body", "")))
+        lines.append(_latex_inline(abstract.get("body", "")))
         lines.append(r"\end{abstract}")
     term_section = next((s for s in sections if s["heading"].casefold() in {"index terms", "keywords"}), None)
     if style == "ieee" and term_section:
-        lines.extend([r"\begin{IEEEkeywords}", _latex_escape(term_section.get("body", "")), r"\end{IEEEkeywords}"])
+        lines.extend([r"\begin{IEEEkeywords}", _latex_inline(term_section.get("body", "")), r"\end{IEEEkeywords}"])
     elif style == "acm" and term_section:
-        lines.append(r"\keywords{" + _latex_escape(term_section.get("body", "")) + "}")
+        lines.append(r"\keywords{" + _latex_inline(term_section.get("body", "")) + "}")
 
     for item in sections:
         if item is abstract or item is term_section or item["heading"].casefold() == "references":
             continue
+        if style != "acm" and item["heading"].casefold() == "ccs concepts":
+            continue
         heading = re.sub(r"^[IVX]+\.\s*", "", item["heading"])
         lines.append(r"\section{" + _latex_escape(heading) + "}")
-        body = _latex_escape(item.get("body", ""))
+        body = _latex_inline(item.get("body", ""))
         body = body.replace("\n\n", r"\par\medskip " + "\n").replace("\n", r"\par " + "\n")
         body += _latex_escape(_section_citations(item, papers_by_id, numbers, template["citation_style"]))
         lines.append(body)
@@ -130,10 +190,16 @@ def _latex_export(manuscript: dict, references: list[dict], path: Path, template
             lines.append(" & ".join(_latex_escape(str(value)) for value in columns) + r" \\")
             lines.append(r"\midrule")
             for row in table_data.get("rows", []):
-                lines.append(" & ".join(_latex_escape(str(value)) for value in row) + r" \\")
+                lines.append(" & ".join(_latex_escape(_format_cell(value)) for value in row) + r" \\")
             lines.extend([r"\bottomrule", r"\end{tabular}", r"\end{table}"])
             if table_data.get("note"):
                 lines.append(r"\noindent\footnotesize{" + _latex_escape(table_data["note"]) + "}")
+        for fig in item.get("figures", []):
+            fig_path = Path(fig.get("path", ""))
+            lines.extend([r"\begin{figure}[htbp]", r"\centering",
+                          r"\includegraphics[width=\columnwidth]{" + _latex_escape(fig_path.name) + "}",
+                          r"\caption{" + _latex_escape(fig.get("caption", "Figure")) + "}",
+                          r"\end{figure}"])
     if references:
         lines.append(r"\begin{thebibliography}{99}")
         lines.extend(_bibitem(p, numbers[p["id"]], template["citation_style"]) for p in references)
@@ -170,25 +236,34 @@ def _docx_export(manuscript: dict, references: list[dict], path: Path, template:
         heading = item["heading"]
         if heading.casefold() == "references":
             continue
+        if template["style"] != "acm" and heading.casefold() == "ccs concepts":
+            continue
         if heading.casefold() in {"index terms", "keywords"}:
+            if template["style"] == "apa7":
+                continue
             p = document.add_paragraph()
             p.add_run("Index Terms—" if ieee else "Keywords: ").bold = True
             p.add_run(item.get("body", ""))
             continue
-        document.add_heading(heading, level=1)
+        display_heading = re.sub(r"^[IVX]+\.\s*", "", heading) if template["style"] == "apa7" else heading
+        document.add_heading(display_heading, level=1)
         body = item.get("body", "")
         citation = _section_citations(item, papers_by_id, numbers, template["citation_style"])
         if body:
             for block in body.split("\n"):
                 if block.strip():
-                    document.add_paragraph(block)
+                    p = document.add_paragraph()
+                    _add_docx_markdown_runs(p, block)
             if citation:
-                document.add_paragraph(citation)
+                document.add_paragraph(citation.strip())
         for table_data in item.get("tables", []):
             columns = table_data.get("columns", [])
             if not columns:
                 continue
-            document.add_paragraph(table_data.get("caption", "Results table"))
+            caption = table_data.get("caption", "Results table")
+            if template["style"] == "apa7":
+                caption = re.sub(r"^Table\s+[IVX]+\.\s*", "Table. ", caption)
+            document.add_paragraph(caption)
             table = document.add_table(rows=1, cols=len(columns))
             table.style = "Table Grid"
             for index, value in enumerate(columns):
@@ -196,10 +271,19 @@ def _docx_export(manuscript: dict, references: list[dict], path: Path, template:
             for row in table_data.get("rows", []):
                 cells = table.add_row().cells
                 for index, value in enumerate(row[:len(columns)]):
-                    cells[index].text = str(value)
+                    cells[index].text = _format_cell(value)
             if table_data.get("note"):
                 note = document.add_paragraph("Note. " + table_data["note"])
                 note.style = "Caption"
+        for fig in item.get("figures", []):
+            fig_path = Path(fig.get("path", ""))
+            if fig_path.is_file():
+                document.add_picture(str(fig_path), width=Inches(3.2 if two_column else 6.0))
+                cap = document.add_paragraph(fig.get("caption", "Figure"))
+                cap.style = "Caption"
+                if fig.get("note"):
+                    note = document.add_paragraph("Note. " + fig["note"])
+                    note.style = "Caption"
     if references:
         document.add_heading("References", level=1)
         for paper in references:
@@ -214,7 +298,7 @@ def _docx_export(manuscript: dict, references: list[dict], path: Path, template:
 
 def _markdown_inline(value: str) -> str:
     """Convert a safe subset of Markdown inline syntax to ReportLab paragraph markup."""
-    text = escape(value)
+    text = escape(_strip_markup_tags(value))
     text = re.sub(
         r"\[([^\]]+)\]\((https?://[^\s)]+)\)",
         lambda match: f'<link href="{match.group(2)}" color="blue">{match.group(1)}</link>',
@@ -301,6 +385,12 @@ def _markdown_flowables(value: str, styles) -> list:
                                    styles["ResearchBody"]))
             continue
 
+        if line.startswith("Reproducibility manifest:"):
+            flush_paragraph()
+            flush_list()
+            story.append(Paragraph(escape(line), styles["ResearchManifest"]))
+            continue
+
         flush_list()
         paragraph.append(line)
 
@@ -333,6 +423,9 @@ def _pdf_export(manuscript: dict, references: list[dict], path: Path, template: 
                               fontSize=8 if two_column else 11, leading=10 if two_column else 14, spaceBefore=5, spaceAfter=2))
     styles.add(ParagraphStyle(name="ResearchCode", parent=styles["Code"], fontName="Courier",
                               fontSize=6.5 if two_column else 8, leading=8 if two_column else 10, spaceAfter=4))
+    styles.add(ParagraphStyle(name="ResearchManifest", parent=styles["BodyText"], fontName="Courier",
+                              fontSize=5.8 if two_column else 7.2, leading=7.2 if two_column else 9,
+                              alignment=TA_LEFT, spaceAfter=4))
     page_size = letter if template["style"] == "apa7" else A4
     margin = 42 if two_column else 54
     doc = BaseDocTemplate(str(path), pagesize=page_size, leftMargin=margin, rightMargin=margin,
@@ -359,7 +452,10 @@ def _pdf_export(manuscript: dict, references: list[dict], path: Path, template: 
     for item in sections:
         if item is abstract or item is terms or item["heading"].casefold() == "references":
             continue
-        story.append(Paragraph(escape(item["heading"]), styles["ResearchHeading"]))
+        if template["style"] != "acm" and item["heading"].casefold() == "ccs concepts":
+            continue
+        heading_text = re.sub(r"^[IVX]+\.\s*", "", item["heading"]) if template["style"] == "apa7" else item["heading"]
+        story.append(Paragraph(escape(heading_text), styles["ResearchHeading"]))
         body = item.get("body", "")
         if body:
             story.extend(_markdown_flowables(body, styles))
@@ -370,10 +466,13 @@ def _pdf_export(manuscript: dict, references: list[dict], path: Path, template: 
             columns = table_data.get("columns", [])
             if not columns:
                 continue
-            story.append(Paragraph(escape(table_data.get("caption", "Results table")), styles["ResearchSmall"]))
+            caption = table_data.get("caption", "Results table")
+            if template["style"] == "apa7":
+                caption = re.sub(r"^Table\s+[IVX]+\.\s*", "Table. ", caption)
+            story.append(Paragraph(escape(caption), styles["ResearchSmall"]))
             data = [[Paragraph("<b>" + escape(str(value)) + "</b>", styles["ResearchSmall"]) for value in columns]]
             for row in table_data.get("rows", []):
-                data.append([Paragraph(escape(str(value)), styles["ResearchSmall"]) for value in row[:len(columns)]])
+                data.append([Paragraph(escape(_format_cell(value)), styles["ResearchSmall"]) for value in row[:len(columns)]])
             table_width = (page_size[0] - 2 * margin - 13) / 2 if two_column else page_size[0] - 2 * margin
             table = Table(data, colWidths=[table_width / len(columns)] * len(columns), repeatRows=1, hAlign="LEFT")
             table.setStyle(TableStyle([
@@ -386,6 +485,21 @@ def _pdf_export(manuscript: dict, references: list[dict], path: Path, template: 
             story.append(table)
             if table_data.get("note"):
                 story.append(Paragraph("Note. " + escape(table_data["note"]), styles["ResearchSmall"]))
+        for fig in item.get("figures", []):
+            fig_path = Path(fig.get("path", ""))
+            if fig_path.is_file():
+                target_w = ((page_size[0] - 2 * margin - 13) / 2 - 4) if two_column else (page_size[0] - 2 * margin)
+                img = Image(str(fig_path))
+                aspect = img.imageHeight / float(img.imageWidth or 1)
+                img.drawWidth = target_w
+                img.drawHeight = min(target_w * aspect, page_size[1] * 0.42)
+                if img.drawHeight < target_w * aspect:
+                    img.drawWidth = img.drawHeight / aspect
+                story.append(Spacer(1, 4))
+                story.append(img)
+                story.append(Paragraph("<i>" + escape(fig.get("caption", "Figure")) + "</i>", styles["ResearchSmall"]))
+                if fig.get("note"):
+                    story.append(Paragraph("Note. " + escape(fig["note"]), styles["ResearchSmall"]))
     if references:
         story.append(Paragraph("References", styles["ResearchHeading"]))
         for paper in references:
