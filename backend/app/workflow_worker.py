@@ -46,7 +46,7 @@ def process_one(worker_id: str) -> bool:
         except Exception as exc:  # Worker records failures; the API process remains healthy.
             message = f"{type(exc).__name__}: {exc}"
             terminal = run["attempt"] >= run["max_attempts"]
-            update_run(
+            updated = update_run(
                 workflow_id,
                 status="failed" if terminal else "queued",
                 last_error=message,
@@ -56,8 +56,9 @@ def process_one(worker_id: str) -> bool:
                 expected_status="running",
                 lease_owner=worker_id,
             )
-            add_event(workflow_id, "workflow_failed" if terminal else "workflow_retry_scheduled",
-                      run["current_stage"], {"error": message, "attempt": run["attempt"], "max_attempts": run["max_attempts"]})
+            if updated:
+                add_event(workflow_id, "workflow_failed" if terminal else "workflow_retry_scheduled",
+                          run["current_stage"], {"error": message, "attempt": run["attempt"], "max_attempts": run["max_attempts"]})
             logger.exception("Research workflow %s failed", workflow_id)
             return True
 
