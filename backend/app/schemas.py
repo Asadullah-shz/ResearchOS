@@ -345,7 +345,7 @@ class DatasetSplitRequest(BaseModel):
     train_fraction: float = Field(default=0.7, gt=0, lt=1)
     validation_fraction: float = Field(default=0.15, gt=0, lt=1)
     test_fraction: float = Field(default=0.15, gt=0, lt=1)
-    strategy: Literal["random", "group", "temporal"] = "random"
+    strategy: Literal["random", "stratified", "group", "temporal"] = "random"
     group_column: str | None = Field(default=None, max_length=200)
     time_column: str | None = Field(default=None, max_length=200)
     target_column: str | None = Field(default=None, max_length=200)
