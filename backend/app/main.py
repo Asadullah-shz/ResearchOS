@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse
 from app.config import settings
 from app.auth import AuthenticationError, create_access_token, decode_access_token, hash_password, verify_password
-from app.schemas import ManuscriptSynthesisRequest, HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse, LiteratureReviewRequest, LiteratureReviewResponse, DatasetResponse, DatasetAnalysisRequest, DatasetAnalysisResponse, ManuscriptCreate, ManuscriptUpdate, ManuscriptResponse, ManuscriptExportRequest, ResearchPlanCreate, ResearchPlanResponse, ApprovalRequestCreate, ApprovalDecision, ApprovalResponse, LiteratureSourceQualityRequest, DatasetValidationRequest, DatasetSplitRequest, ExperimentCreate, ExperimentResponse, ExperimentRunResponse
+from app.schemas import ManuscriptSynthesisRequest, PublicationPackageRequest, HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse, LiteratureReviewRequest, LiteratureReviewResponse, DatasetResponse, DatasetAnalysisRequest, DatasetAnalysisResponse, ManuscriptCreate, ManuscriptUpdate, ManuscriptResponse, ManuscriptExportRequest, ResearchPlanCreate, ResearchPlanResponse, ApprovalRequestCreate, ApprovalDecision, ApprovalResponse, LiteratureSourceQualityRequest, DatasetValidationRequest, DatasetSplitRequest, ExperimentCreate, ExperimentResponse, ExperimentRunResponse
 from app.auth_rate_limit import AuthRateLimitExceeded, AuthRateLimitUnavailable, enforce_auth_rate_limit
 from app import store
 from app.academic_search import ProviderError, search_papers
@@ -22,6 +22,7 @@ from app.literature_quality import assess_source_metadata
 from app.evidence_extraction import extract_evidence_candidates
 from app.manuscript_export import export_manuscript
 from app.manuscript_synthesis import build_evidence_grounded_sections
+from app.publication_package import build_publication_package
 from app.workflow_api import router as workflow_router
 import hashlib
 
@@ -664,6 +665,46 @@ def export_manuscript_file(project_id: str, manuscript_id: str, data: Manuscript
         "pdf": "application/pdf",
     }
     return FileResponse(path, media_type=media_types[data.format], filename=f"researchos-manuscript-v{manuscript['version']}.{data.format}")
+
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/manuscripts/{{manuscript_id}}/publication-package")
+def create_publication_package(project_id: str, manuscript_id: str, request: Request, data: PublicationPackageRequest):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    manuscript = store.get_manuscript(project_id, manuscript_id)
+    if not manuscript:
+        raise HTTPException(404, "Manuscript not found")
+    if manuscript["version"] != data.expected_version:
+        raise HTTPException(409, "Manuscript version changed; fetch the latest revision before packaging")
+    papers = store.list_papers(project_id)
+    known_ids = {paper["id"] for paper in papers}
+    cited_ids = {citation for section in manuscript["sections"] for citation in section.get("citations", [])}
+    unknown_ids = sorted(cited_ids - known_ids)
+    if unknown_ids:
+        raise HTTPException(422, {"detail": "Manuscript contains unknown project paper IDs", "unknown_citation_ids": unknown_ids})
+    payload = {"title": manuscript["title"], "sections": manuscript["sections"]}
+    manuscript_hash = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    findings = [item for item in store.list_approval_requests(project_id)
+                if item["milestone"] == "findings" and item["artifact_type"] == "manuscript"
+                and item["artifact_id"] == manuscript_id and item["artifact_version"] == manuscript["version"]
+                and item["artifact_sha256"] == manuscript_hash and item["status"] == "approved"]
+    if not findings:
+        raise HTTPException(409, "G5 findings approval for this exact manuscript version and content hash is required")
+    export_dir = Path(settings.storage_dir) / project_id / "publication-packages"
+    export_dir.mkdir(parents=True, exist_ok=True)
+    package_path, package_manifest = build_publication_package(
+        manuscript, papers, data.include_formats, data.target_name, str(export_dir),
+        store.list_evidence_claims(project_id), store,
+    )
+    approval = store.create_approval_request(project_id, request.state.user_id, {
+        "milestone": "publication", "artifact_type": "manuscript", "artifact_id": manuscript_id,
+        "artifact_version": manuscript["version"], "artifact_sha256": manuscript_hash,
+        "summary": "Review the generated submission package, reporting checklist, source register, ethics/data/code declarations and checksums. External submission remains researcher-controlled.",
+    })
+    return FileResponse(package_path, media_type="application/zip",
+        filename=f"researchos-submission-{manuscript_id}-v{manuscript['version']}.zip",
+        headers={"X-ResearchOS-Publication-Approval": approval["id"],
+                 "X-ResearchOS-Package-Status": "awaiting_researcher_publication_approval"})
 
 
 @app.post(f"{settings.api_prefix}/projects/{{project_id}}/datasets/upload", response_model=DatasetResponse, status_code=201)
