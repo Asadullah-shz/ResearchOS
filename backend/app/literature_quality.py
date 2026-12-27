@@ -5,6 +5,7 @@ Crossref metadata is a discovery signal, not a peer-review or scientific-quality
 from __future__ import annotations
 
 import re
+from urllib.parse import quote
 import httpx
 
 CROSSREF_API = "https://api.crossref.org/works/"
@@ -39,10 +40,10 @@ def assess_source_metadata(source: dict, client: httpx.Client | None = None) -> 
     if doi:
         try:
             if client:
-                response = client.get(CROSSREF_API + httpx.URL(doi).raw_path.decode("ascii"))
+                response = client.get(CROSSREF_API + quote(doi, safe=""))
             else:
                 with httpx.Client(timeout=10.0, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as session:
-                    response = session.get(CROSSREF_API + doi)
+                    response = session.get(CROSSREF_API + quote(doi, safe=""))
             if response.status_code == 404:
                 update_status = "doi_not_found_in_crossref"
                 warnings.append("DOI was not found in Crossref; verify DOI and metadata with the publisher.")
