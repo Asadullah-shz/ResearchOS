@@ -397,3 +397,9 @@ class ManuscriptSynthesisRequest(BaseModel):
     research_plan_version: int = Field(ge=1)
     experiment_ids: list[str] = Field(default_factory=list, max_length=50)
     title: str | None = Field(default=None, min_length=3, max_length=300)
+
+
+class PublicationPackageRequest(BaseModel):
+    expected_version: int = Field(ge=1)
+    target_name: str = Field(default="generic", min_length=2, max_length=120)
+    include_formats: list[Literal["docx", "latex", "pdf"]] = Field(default_factory=lambda: ["docx", "latex", "pdf"], min_length=1, max_length=3)
