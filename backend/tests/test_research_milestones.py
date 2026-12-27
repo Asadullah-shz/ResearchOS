@@ -218,3 +218,23 @@ def test_welch_experiment_records_confidence_interval_and_bonferroni(tmp_path):
     assert result["correction"] == "bonferroni"
     assert len(result["effect"]["confidence_interval"]) == 2
     assert manifest["dataset_sha256"] == "a" * 64
+
+
+
+def test_source_quality_api_persists_assessment(monkeypatch, tmp_path):
+    monkeypatch.setattr(store.settings, "database_url", f"sqlite:///{tmp_path}/source-quality.db")
+    monkeypatch.setattr(store.settings, "storage_dir", str(tmp_path / "storage"))
+    store.init_db()
+    headers = auth_headers()
+    project = client.post("/api/v1/projects", headers=headers, json={"name": "Source quality"})
+    project_id = project.json()["id"]
+    response = client.post(
+        f"/api/v1/projects/{project_id}/literature/source-quality",
+        headers=headers,
+        json={"title": "A paper without DOI", "authors": ["Researcher"], "year": 2024},
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["assessment"]["metadata_completeness"] < 1
+    history = client.get(f"/api/v1/projects/{project_id}/literature/source-quality", headers=headers)
+    assert history.status_code == 200
+    assert len(history.json()) == 1
