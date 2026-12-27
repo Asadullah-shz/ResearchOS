@@ -13,7 +13,7 @@ from app import store
 from app.academic_search import ProviderError, search_papers
 from app.llm_analysis import analyze_with_llm, ProviderDisabled, ProviderFailure
 from app.literature_workflow import run_literature_review
-from app.dataset_ingestion import DatasetValidationError, infer_csv_schema
+from app.dataset_ingestion import DatasetValidationError, infer_csv_schema, infer_parquet_schema
 from app.dataset_analysis import analyze_dataset_file
 from app.manuscript_export import export_manuscript
 import hashlib
@@ -271,15 +271,22 @@ def export_manuscript_file(project_id: str, manuscript_id: str, data: Manuscript
 async def upload_dataset(project_id: str, file: UploadFile = File(...)):
     if not store.get_project(project_id):
         raise HTTPException(404, "Project not found")
-    if not file.filename or not file.filename.lower().endswith(".csv"):
-        raise HTTPException(415, "Only CSV dataset uploads are accepted")
-    if file.content_type not in {"text/csv", "application/csv", "application/vnd.ms-excel", "application/octet-stream"}:
-        raise HTTPException(415, "Unsupported CSV content type")
+    if not file.filename:
+        raise HTTPException(415, "A CSV or Parquet filename is required")
+    extension = Path(file.filename).suffix.lower()
+    if extension not in {".csv", ".parquet"}:
+        raise HTTPException(415, "Only CSV and Parquet dataset uploads are accepted")
+    allowed_types = {
+        ".csv": {"text/csv", "application/csv", "application/vnd.ms-excel", "application/octet-stream"},
+        ".parquet": {"application/vnd.apache.parquet", "application/octet-stream", "binary/octet-stream"},
+    }
+    if file.content_type not in allowed_types[extension]:
+        raise HTTPException(415, "Unsupported dataset content type")
     content = await file.read(settings.max_upload_bytes + 1)
     if len(content) > settings.max_upload_bytes:
         raise HTTPException(413, "Dataset exceeds configured upload limit")
     try:
-        column_schema = infer_csv_schema(content)
+        column_schema = infer_parquet_schema(content) if extension == ".parquet" else infer_csv_schema(content)
     except DatasetValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -288,7 +295,7 @@ async def upload_dataset(project_id: str, file: UploadFile = File(...)):
     digest = hashlib.sha256(content).hexdigest()
     storage = Path(settings.storage_dir) / project_id / "datasets"
     storage.mkdir(parents=True, exist_ok=True)
-    file_path = storage / f"{dataset_id}.csv"
+    file_path = storage / f"{dataset_id}{extension}"
     file_path.write_bytes(content)
     try:
         dataset = store.create_dataset(project_id, {
