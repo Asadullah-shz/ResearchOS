@@ -130,6 +130,8 @@ The Vite app defaults to `http://localhost:5173` and uses `VITE_API_URL` to loca
 - `PUT /api/v1/projects/{project_id}/manuscripts/{manuscript_id}` — save a new manuscript revision
 - `GET /api/v1/projects/{project_id}/manuscripts/{manuscript_id}/integrity` — validate project paper IDs
 - `POST /api/v1/projects/{project_id}/manuscripts/{manuscript_id}/export` — export DOCX, LaTeX, or PDF
+- `POST /api/v1/projects/{project_id}/manuscripts/synthesize` — synthesize candidate sections from approved protocol, literature, linked evidence and completed runs
+- `POST /api/v1/projects/{project_id}/manuscripts/{manuscript_id}/publication-package` — create a G5-gated ZIP with manuscript formats, BibTeX, source register, integrity report, checklist and checksums; requests G6 approval
 - `POST /api/v1/projects/{project_id}/papers/upload` — store a PDF and create page-provenance chunks
 - `GET /api/v1/projects/{project_id}/documents` — list uploaded document metadata
 - `GET /api/v1/projects/{project_id}/documents/{document_id}/chunks` — inspect extracted chunks with page/offset provenance
@@ -140,6 +142,18 @@ The Vite app defaults to `http://localhost:5173` and uses `VITE_API_URL` to loca
 - `GET /api/v1/projects/{project_id}/claims/{claim_id}/evidence` — show linked passages, page provenance, and evidence counts
 - `POST /api/v1/projects/{project_id}/documents/{document_id}/analysis` — optionally analyze up to 60 stored chunks; returns 503 when provider key is not configured
 - `GET /api/v1/projects/{project_id}/documents/{document_id}/analysis` — list persisted candidate analyses
+
+## Podman deployment
+
+Install Podman Desktop (Windows/macOS) or Podman Engine plus `podman-compose` (Linux), then run:
+
+```bash
+podman machine start
+podman-compose -f podman-compose.yml up --build -d
+podman-compose -f podman-compose.yml ps
+```
+
+On Linux without a Podman machine, omit `podman machine start`. API liveness/readiness: `/health/live` and `/health/ready`; API docs: `http://localhost:8000/docs`; frontend: `http://localhost:5173`. Builds use `backend/Containerfile` and `frontend/Containerfile`.
 
 ## Next milestones
 
