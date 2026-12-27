@@ -29,12 +29,12 @@ def process_one(worker_id: str) -> bool:
         return False
 
     workflow_id = run["id"]
-    # A saved stage result is authoritative; after a worker crash, do not repeat it.
-    checkpoint = get_checkpoint(workflow_id, "literature_discovery")
-    if checkpoint:
-        result = checkpoint["payload"]
-    else:
-        try:
+    try:
+        # A saved stage result is authoritative; after a worker crash, do not repeat it.
+        checkpoint = get_checkpoint(workflow_id, "literature_discovery")
+        if checkpoint:
+            result = checkpoint["payload"]
+        else:
             plan = store.get_research_plan(run["project_id"], run["plan_id"], run["plan_version"])
             if not plan or plan["status"] != "approved":
                 raise RuntimeError("The approved research protocol is missing or no longer approved")
@@ -42,26 +42,26 @@ def process_one(worker_id: str) -> bool:
                 run["query"], run["provider"], page=1, per_page=20,
             )
             save_checkpoint(workflow_id, "literature_discovery", "result", result)
-        except Exception as exc:  # Worker records failures; the API process remains healthy.
-            message = f"{type(exc).__name__}: {exc}"
-            terminal = run["attempt"] >= run["max_attempts"]
-            update_run(
-                workflow_id,
-                status="failed" if terminal else "queued",
-                last_error=message,
-                clear_lease=True,
-                retry_delay_seconds=None if terminal else min(60, 2 ** run["attempt"]),
-                finished=terminal,
-                expected_status="running",
-                lease_owner=worker_id,
-                event_type="workflow_failed" if terminal else "workflow_retry_scheduled",
-                event_stage=run["current_stage"],
-                event_payload={"error": message, "attempt": run["attempt"], "max_attempts": run["max_attempts"]},
-            )
-            logger.exception("Research workflow %s failed", workflow_id)
-            return True
+    except Exception as exc:  # Worker records failures; the API process remains healthy.
+        message = f"{type(exc).__name__}: {exc}"
+        terminal = run["attempt"] >= run["max_attempts"]
+        update_run(
+            workflow_id,
+            status="failed" if terminal else "queued",
+            last_error=message,
+            clear_lease=True,
+            retry_delay_seconds=None if terminal else min(60, 2 ** run["attempt"]),
+            finished=terminal,
+            expected_status="running",
+            lease_owner=worker_id,
+            event_type="workflow_failed" if terminal else "workflow_retry_scheduled",
+            event_stage=run["current_stage"],
+            event_payload={"error": message, "attempt": run["attempt"], "max_attempts": run["max_attempts"]},
+        )
+        logger.exception("Research workflow %s failed", workflow_id)
+        return True
 
-    updated = update_run(
+    update_run(
         workflow_id,
         status="awaiting_approval",
         stage="literature_review_approval",
