@@ -545,7 +545,7 @@ def synthesize_manuscript(project_id: str, request: Request, data: ManuscriptSyn
     completed = [item for item in experiments if item["id"] in selected_ids and item["status"] == "completed"]
     if selected_ids and len(completed) != len(selected_ids):
         raise HTTPException(409, "Only completed experiment runs can be included in synthesis")
-    sections = build_evidence_grounded_sections(plan, papers, completed, store)
+    sections = build_evidence_grounded_sections(plan, papers, completed, store, project_id)
     manuscript = store.create_manuscript(project_id, data.title or plan["content"]["title"], sections)
     payload = {"title": manuscript["title"], "sections": manuscript["sections"]}
     artifact_hash = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
