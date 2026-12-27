@@ -11,6 +11,7 @@ type ResearchPlan = { id: string; project_id: string; version: number; status: "
 type Approval = { id: string; milestone: string; artifact_id: string; artifact_version: number; status: string; summary: string; rationale: string; created_at: string };
 type ResearchWorkflow = { id: string; plan_id: string; plan_version: number; workflow_type: string; query: string; provider: string; status: string; current_stage: string; progress: number; attempt: number; max_attempts: number; last_error: string; result: { summary?: Record<string, unknown>; candidates?: Candidate[] }; created_at: string; updated_at: string };
 type WorkflowEvent = { id: string; event_type: string; stage: string; payload: Record<string, unknown>; created_at: string };
+type LiteratureCandidate = { id: string; provider: string; provider_id: string; doi?: string; title: string; relevance_score: number; screening_status: "awaiting_researcher_screening" | "included" | "excluded" | "uncertain"; rationale: string; metadata: Candidate };
 
 async function api<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
@@ -65,6 +66,7 @@ export default function App() {
   const [workflows, setWorkflows] = useState<ResearchWorkflow[]>([]);
   const [selectedWorkflow, setSelectedWorkflow] = useState<ResearchWorkflow | null>(null);
   const [workflowEvents, setWorkflowEvents] = useState<WorkflowEvent[]>([]);
+  const [workflowCandidates, setWorkflowCandidates] = useState<LiteratureCandidate[]>([]);
   const [workflowQuery, setWorkflowQuery] = useState("");
   const [planTitle, setPlanTitle] = useState("Research protocol");
   const [planObjectives, setPlanObjectives] = useState("Identify the main research approaches\nCompare reported evaluation results\nIdentify limitations and research gaps");
@@ -229,6 +231,7 @@ export default function App() {
       });
       setSelectedWorkflow(result);
       setWorkflowEvents([]);
+      setWorkflowCandidates([]);
       setWorkflows((items) => [result, ...items]);
       setNotice("Durable research workflow queued. The background worker will process it independently of this browser session.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not queue research workflow"); }
@@ -239,7 +242,9 @@ export default function App() {
     setSelectedWorkflow(item);
     try {
       const events = await api<WorkflowEvent[]>("/projects/" + projectId + "/research-workflows/" + item.id + "/events", token);
+      const candidates = await api<LiteratureCandidate[]>("/projects/" + projectId + "/research-workflows/" + item.id + "/candidates", token);
       setWorkflowEvents(events);
+      setWorkflowCandidates(candidates);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not load workflow events"); }
   }
 
@@ -252,9 +257,27 @@ export default function App() {
       });
       await refreshWorkflows();
       const events = await api<WorkflowEvent[]>("/projects/" + projectId + "/research-workflows/" + id + "/events", token);
+      const candidates = await api<LiteratureCandidate[]>("/projects/" + projectId + "/research-workflows/" + id + "/candidates", token);
       setWorkflowEvents(events);
+      setWorkflowCandidates(candidates);
       setNotice("Workflow milestone decision recorded: " + decision.replace("_", " ") + ".");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not decide workflow milestone"); }
+    finally { setBusy(false); }
+  }
+
+  async function screenLiteratureCandidate(candidateId: string, decision: "included" | "excluded" | "uncertain") {
+    if (!selectedWorkflow) return;
+    setBusy(true); setError("");
+    try {
+      const result = await api<LiteratureCandidate>("/projects/" + projectId + "/research-workflows/" + selectedWorkflow.id + "/candidates/" + candidateId + "/decision", token, {
+        method: "POST",
+        body: JSON.stringify({ decision, rationale: decision === "included" ? "Meets the protocol's initial title/abstract screening criteria; verify full text before final synthesis." : decision === "excluded" ? "Does not meet the protocol's inclusion criteria after researcher screening." : "Insufficient information; retrieve and inspect the full text before deciding." }),
+      });
+      setWorkflowCandidates((items) => items.map((item) => item.id === candidateId ? result : item));
+      const events = await api<WorkflowEvent[]>("/projects/" + projectId + "/research-workflows/" + selectedWorkflow.id + "/events", token);
+      setWorkflowEvents(events);
+      setNotice("Literature candidate marked " + decision + ".");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not screen literature candidate"); }
     finally { setBusy(false); }
   }
 
@@ -558,6 +581,20 @@ export default function App() {
               {["queued", "running", "awaiting_approval"].includes(selectedWorkflow.status) && <button className="text-button" disabled={busy} onClick={() => cancelWorkflow(selectedWorkflow.id)}>Cancel workflow</button>}
               {selectedWorkflow.status === "failed" && <button className="secondary" disabled={busy} onClick={() => retryWorkflow(selectedWorkflow.id)}>Retry workflow</button>}
               {selectedWorkflow.result?.summary && <pre className="tiny muted">{JSON.stringify(selectedWorkflow.result.summary, null, 2)}</pre>}
+              {selectedWorkflow.status === "awaiting_approval" && <><h3>Literature screening</h3><p className="tiny muted">Screen every candidate. Uncertain records must be resolved before approving this milestone.</p>
+                {workflowCandidates.map((candidate) => <article className="result-card" key={candidate.id}>
+                  <div className="result-meta"><span>{candidate.provider} · score {candidate.relevance_score.toFixed(2)}</span><span>{candidate.screening_status.replaceAll("_", " ")}</span></div>
+                  <h3>{candidate.title}</h3>
+                  <p className="tiny muted">{candidate.metadata.authors?.join(", ") || "Authors unavailable"} · {candidate.metadata.year || "Year unavailable"} · {candidate.doi || "DOI unavailable"}</p>
+                  <p className="tiny muted">{candidate.metadata.abstract || "Abstract unavailable from provider metadata."}</p>
+                  {candidate.rationale && <p className="tiny muted">{candidate.rationale}</p>}
+                  <div className="export-buttons">
+                    <button className="primary" disabled={busy} onClick={() => screenLiteratureCandidate(candidate.id, "included")}>Include</button>
+                    <button className="secondary" disabled={busy} onClick={() => screenLiteratureCandidate(candidate.id, "excluded")}>Exclude</button>
+                    <button className="secondary" disabled={busy} onClick={() => screenLiteratureCandidate(candidate.id, "uncertain")}>Needs full text</button>
+                  </div>
+                </article>)}
+              </>}
               <h3>Lifecycle events</h3>
               {workflowEvents.map((event) => <div className="stat-row" key={event.id}><strong>{event.event_type.replaceAll("_", " ")}</strong><span>{new Date(event.created_at).toLocaleString()}</span></div>)}
               <p className="tiny muted">Only the project owner can approve or reject a workflow milestone.</p>
