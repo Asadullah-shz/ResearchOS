@@ -643,11 +643,22 @@ def decide_approval_request(project_id: str, approval_id: str, user_id: str, dec
             return None
         if row["status"] != "pending":
             raise ValueError("Approval request is no longer pending")
+        artifact_hash = None
         if row["artifact_type"] == "research_plan":
             artifact = get_research_plan(project_id, row["artifact_id"], row["artifact_version"])
-            if not artifact or artifact["content_sha256"] != row["artifact_sha256"]:
-                db.execute("UPDATE approval_requests SET status='stale',decided_by=?,rationale=?,decided_at=? WHERE id=? AND project_id=?", (user_id, "Artifact version or content hash changed; approval cannot be applied.", stamp, approval_id, project_id))
-                return get_approval_request(project_id, approval_id)
+            artifact_hash = artifact["content_sha256"] if artifact else None
+        elif row["artifact_type"] == "dataset":
+            artifact = get_dataset(project_id, row["artifact_id"])
+            artifact_hash = artifact["sha256"] if artifact else None
+        elif row["artifact_type"] == "analysis":
+            artifact = get_dataset_analysis(project_id, row["artifact_id"])
+            artifact_hash = (artifact.get("result") or {}).get("split_sha256") if artifact else None
+        elif row["artifact_type"] == "experiment":
+            artifact = get_experiment(project_id, row["artifact_id"])
+            artifact_hash = artifact["config_sha256"] if artifact else None
+        if artifact_hash != row["artifact_sha256"]:
+            db.execute("UPDATE approval_requests SET status='stale',decided_by=?,rationale=?,decided_at=? WHERE id=? AND project_id=?", (user_id, "Artifact version or content hash changed; approval cannot be applied.", stamp, approval_id, project_id))
+            return get_approval_request(project_id, approval_id)
         db.execute(
             "UPDATE approval_requests SET status=?,decided_by=?,rationale=?,decided_at=? WHERE id=? AND project_id=? AND status='pending'",
             (decision, user_id, rationale, stamp, approval_id, project_id),
@@ -655,4 +666,7 @@ def decide_approval_request(project_id: str, approval_id: str, user_id: str, dec
         if row["artifact_type"] == "research_plan":
             plan_status = "approved" if decision == "approved" else "changes_requested" if decision == "changes_requested" else "draft"
             db.execute("UPDATE research_plans SET status=? WHERE project_id=? AND plan_id=? AND version=?", (plan_status, project_id, row["artifact_id"], row["artifact_version"]))
+        elif row["artifact_type"] == "experiment":
+            experiment_status = "approved" if decision == "approved" else "failed"
+            db.execute("UPDATE experiments SET status=? WHERE project_id=? AND id=?", (experiment_status, project_id, row["artifact_id"]))
     return get_approval_request(project_id, approval_id)
