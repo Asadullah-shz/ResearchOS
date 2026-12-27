@@ -150,9 +150,16 @@ def _run_baseline(config: dict, rows: list[dict], split: dict) -> dict:
         return result
 
     vectorizer = DictVectorizer(sparse=False)
-    x_all = vectorizer.fit_transform([encode_row(row) for row in rows])
+    train_rows = [rows[index] for index in train_ids]
+    validation_rows = [rows[index] for index in validation_ids]
+    test_rows = [rows[index] for index in test_ids]
+    x_train = vectorizer.fit_transform([encode_row(row) for row in train_rows])
+    x_validation = vectorizer.transform([encode_row(row) for row in validation_rows])
+    x_test = vectorizer.transform([encode_row(row) for row in test_rows])
     imputer = SimpleImputer(strategy="median")
-    x_all = imputer.fit_transform(x_all)
+    x_train = imputer.fit_transform(x_train)
+    x_validation = imputer.transform(x_validation)
+    x_test = imputer.transform(x_test)
     y_all = [row.get(target) for row in rows]
     if any(value is None for value in y_all):
         raise ValueError("Missing target values are not permitted in baseline model runs; define an exclusion rule in the protocol")
@@ -168,10 +175,11 @@ def _run_baseline(config: dict, rows: list[dict], split: dict) -> dict:
         if np.isnan(y_all).any():
             raise ValueError("Regression target must contain only numeric values")
         model = RandomForestRegressor(n_estimators=200, random_state=config["seed"], n_jobs=1)
-    model.fit(x_all[train_ids], y_all[train_ids])
+    model.fit(x_train, y_all[train_ids])
 
     def score(indices):
-        prediction = model.predict(x_all[indices])
+        matrix = x_validation if indices is validation_ids else x_test
+        prediction = model.predict(matrix)
         truth = y_all[indices]
         if is_classification:
             return {"count": len(indices), "accuracy": float(accuracy_score(truth, prediction)),
