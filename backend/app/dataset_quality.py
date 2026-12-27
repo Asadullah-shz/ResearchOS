@@ -1,0 +1,127 @@
+"""Dataset integrity, leakage diagnostics and deterministic split manifests."""
+from __future__ import annotations
+
+import hashlib
+import json
+import random
+from collections import Counter
+from typing import Any
+
+from app.dataset_analysis import _iter_rows
+
+
+def inspect_dataset(path: str, schema: dict, max_rows: int = 100_000) -> dict:
+    rows = list(_iter_rows(__import__("pathlib").Path(path), max_rows))
+    if not rows:
+        raise ValueError("Dataset contains no readable rows")
+    columns = [column["name"] for column in schema["columns"]]
+    row_hashes = Counter(
+        hashlib.sha256(json.dumps(row, sort_keys=True, default=str, separators=(",", ":")).encode()).hexdigest()
+        for row in rows
+    )
+    duplicate_rows = sum(count - 1 for count in row_hashes.values() if count > 1)
+    missing = {name: sum(1 for row in rows if row.get(name) is None or str(row.get(name)).strip().casefold() in {"", "na", "n/a", "null", "none", "nan"}) for name in columns}
+    constant_columns = []
+    high_cardinality_columns = []
+    for name in columns:
+        distinct = len({str(row.get(name)) for row in rows if row.get(name) is not None})
+        if distinct <= 1:
+            constant_columns.append(name)
+        if len(rows) > 10 and distinct / len(rows) >= 0.98:
+            high_cardinality_columns.append(name)
+    return {
+        "status": "candidate_unreviewed",
+        "rows_inspected": len(rows),
+        "duplicate_row_count": duplicate_rows,
+        "duplicate_row_fraction": round(duplicate_rows / len(rows), 6),
+        "missingness": {name: {"count": count, "fraction": round(count / len(rows), 6)} for name, count in missing.items()},
+        "constant_columns": constant_columns,
+        "possible_identifier_columns": high_cardinality_columns,
+        "warnings": [
+            "Possible identifier columns are heuristic flags, not proof of leakage.",
+            "Duplicate rows may be legitimate repeated measurements; inspect study design before removal.",
+            "This report does not infer causal validity or certify dataset fitness.",
+        ],
+    }
+
+
+def make_split(path: str, schema: dict, *, seed: int, train_fraction: float, validation_fraction: float,
+               test_fraction: float, strategy: str = "random", group_column: str | None = None,
+               time_column: str | None = None, target_column: str | None = None,
+               feature_columns: list[str] | None = None, max_rows: int = 100_000) -> dict:
+    total = train_fraction + validation_fraction + test_fraction
+    if abs(total - 1.0) > 1e-6:
+        raise ValueError("Train, validation, and test fractions must sum to 1.0")
+    rows = list(_iter_rows(__import__("pathlib").Path(path), max_rows))
+    if len(rows) < 3:
+        raise ValueError("At least three rows are required for train/validation/test splitting")
+    columns = {column["name"] for column in schema["columns"]}
+    for name in (group_column, time_column, target_column):
+        if name and name not in columns:
+            raise ValueError(f"Unknown dataset column: {name}")
+    features = feature_columns or [name for name in columns if name != target_column]
+    unknown = set(features) - columns
+    if unknown:
+        raise ValueError(f"Unknown feature columns: {', '.join(sorted(unknown))}")
+    if target_column and target_column in features:
+        raise ValueError("Target leakage: target_column must not appear in feature_columns")
+    if strategy == "group" and not group_column:
+        raise ValueError("group_column is required for group splitting")
+    if strategy == "temporal" and not time_column:
+        raise ValueError("time_column is required for temporal splitting")
+    if strategy not in {"random", "group", "temporal"}:
+        raise ValueError("Split strategy must be random, group, or temporal")
+
+    if strategy == "temporal":
+        try:
+            ordered = sorted(range(len(rows)), key=lambda i: str(rows[i].get(time_column)))
+        except Exception as exc:
+            raise ValueError("Unable to sort rows by the selected time column") from exc
+        train_end = max(1, int(len(ordered) * train_fraction))
+        val_end = max(train_end + 1, int(len(ordered) * (train_fraction + validation_fraction)))
+        assignments = {"train": ordered[:train_end], "validation": ordered[train_end:val_end], "test": ordered[val_end:]}
+    elif strategy == "group":
+        groups: dict[str, list[int]] = {}
+        for index, row in enumerate(rows):
+            groups.setdefault(str(row.get(group_column)), []).append(index)
+        group_keys = list(groups)
+        random.Random(seed).shuffle(group_keys)
+        assignments = {"train": [], "validation": [], "test": []}
+        targets = {"train": train_fraction * len(rows), "validation": validation_fraction * len(rows)}
+        for key in group_keys:
+            bucket = "train" if len(assignments["train"]) < targets["train"] else "validation" if len(assignments["validation"]) < targets["validation"] else "test"
+            assignments[bucket].extend(groups[key])
+    else:
+        indices = list(range(len(rows)))
+        random.Random(seed).shuffle(indices)
+        train_end = max(1, int(len(indices) * train_fraction))
+        val_end = max(train_end + 1, int(len(indices) * (train_fraction + validation_fraction)))
+        assignments = {"train": indices[:train_end], "validation": indices[train_end:val_end], "test": indices[val_end:]}
+
+    if any(not assignments[key] for key in ("train", "validation", "test")):
+        raise ValueError("Selected split fractions/strategy produced an empty partition; adjust fractions or dataset size")
+    if strategy == "group":
+        group_sets = {name: {str(rows[i].get(group_column)) for i in indices} for name, indices in assignments.items()}
+        overlaps = (group_sets["train"] & group_sets["validation"]) | (group_sets["train"] & group_sets["test"]) | (group_sets["validation"] & group_sets["test"])
+        if overlaps:
+            raise ValueError("Group leakage detected across partitions")
+    else:
+        overlaps = set()
+    ordered_time_valid = True
+    if strategy == "temporal":
+        ordered_time_valid = max(str(rows[i].get(time_column)) for i in assignments["train"]) <= min(str(rows[i].get(time_column)) for i in assignments["validation"]) <= min(str(rows[i].get(time_column)) for i in assignments["test"])
+        if not ordered_time_valid:
+            raise ValueError("Temporal split ordering is invalid")
+    payload = {
+        "strategy": strategy, "seed": seed, "dataset_rows": len(rows),
+        "fractions_requested": {"train": train_fraction, "validation": validation_fraction, "test": test_fraction},
+        "counts": {name: len(indices) for name, indices in assignments.items()},
+        "row_indices": assignments, "group_column": group_column, "time_column": time_column,
+        "target_column": target_column, "feature_columns": features,
+        "group_overlap_count": len(overlaps), "temporal_order_valid": ordered_time_valid,
+        "dataset_row_order_sha256": hashlib.sha256("\n".join(str(i) for i in range(len(rows))).encode()).hexdigest(),
+        "warnings": ["A split manifest stores row indices, not copied data. Preserve the exact dataset version and row order.",
+                     "Review class balance, temporal drift, duplicate entities and preprocessing leakage before model fitting."],
+    }
+    payload["split_sha256"] = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return payload
