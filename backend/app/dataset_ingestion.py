@@ -124,14 +124,15 @@ def infer_parquet_schema(content: bytes, *, max_rows: int = 100_000, max_columns
         raise DatasetValidationError("Parquet file is invalid or cannot be decoded") from exc
 
     metadata = parquet_file.metadata
-    if metadata.num_rows < 1 or metadata.num_columns < 1:
+    schema = parquet_file.schema_arrow
+    column_count = schema.num_fields
+    if metadata.num_rows < 1 or column_count < 1:
         raise DatasetValidationError("Parquet dataset must contain at least one row and one column")
     if metadata.num_rows > max_rows:
         raise DatasetValidationError(f"Parquet exceeds the {max_rows}-row limit")
-    if metadata.num_columns > max_columns:
+    if column_count > max_columns:
         raise DatasetValidationError(f"Parquet exceeds the {max_columns}-column limit")
 
-    schema = parquet_file.schema_arrow
     names = list(schema.names)
     if any(not isinstance(name, str) or not name.strip() for name in names):
         raise DatasetValidationError("Parquet must contain non-empty column names")
@@ -139,7 +140,7 @@ def infer_parquet_schema(content: bytes, *, max_rows: int = 100_000, max_columns
         raise DatasetValidationError("Parquet column names must be unique")
 
     columns = []
-    missing_counts = [0] * metadata.num_columns
+    missing_counts = [0] * column_count
     samples = [[] for _ in range(metadata.num_columns)]
     for batch in parquet_file.iter_batches(batch_size=2048):
         for index, values in enumerate(batch.columns):
@@ -176,7 +177,7 @@ def infer_parquet_schema(content: bytes, *, max_rows: int = 100_000, max_columns
 
     return {
         "row_count": metadata.num_rows,
-        "column_count": metadata.num_columns,
+        "column_count": column_count,
         "columns": columns,
         "encoding": "parquet",
         "inference_note": "Types are inferred from native Parquet schema; verify complex and domain-specific fields before analysis.",
