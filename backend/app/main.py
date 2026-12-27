@@ -17,6 +17,7 @@ from app.literature_workflow import run_literature_review
 from app.dataset_ingestion import DatasetValidationError, infer_csv_schema, infer_parquet_schema
 from app.dataset_analysis import analyze_dataset_file
 from app.manuscript_export import export_manuscript
+from app.workflow_api import router as workflow_router
 import hashlib
 
 app = FastAPI(title=settings.app_name, version="0.3.0", description="ResearchOS research workspace API")
@@ -24,7 +25,6 @@ app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_cr
 
 app.on_event("startup")(store.init_db)
 
-from app.workflow_api import router as workflow_router
 app.include_router(workflow_router)
 
 
