@@ -125,7 +125,7 @@ def infer_parquet_schema(content: bytes, *, max_rows: int = 100_000, max_columns
 
     metadata = parquet_file.metadata
     schema = parquet_file.schema_arrow
-    column_count = schema.num_fields
+    column_count = len(schema)
     if metadata.num_rows < 1 or column_count < 1:
         raise DatasetValidationError("Parquet dataset must contain at least one row and one column")
     if metadata.num_rows > max_rows:
