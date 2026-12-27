@@ -350,10 +350,17 @@ def test_dataset_upload_creates_version_lineage_and_provenance(monkeypatch, tmp_
         f"/api/v1/projects/{project_id}/datasets/upload",
         headers=headers,
         data={"source_url": "https://example.org/dataset-v2", "license": "CC BY 4.0"},
-        files={"file": ("benchmark.csv", b"score,system\n1,A\n2,B\n3,C\n", "text/csv")},
+        files={"file": ("benchmark.csv", b"score,system,split\n1,A,train\n2,B,test\n3,C,validation\n", "text/csv")},
     )
     assert second.status_code == 201, second.text
     second_data = second.json()
     assert second_data["version"] == 2
     assert second_data["dataset_group_id"] == first_data["dataset_group_id"]
     assert second_data["parent_dataset_id"] == first_data["id"]
+    drift = client.get(f"/api/v1/projects/{project_id}/datasets/{second_data['id']}/schema-drift", headers=headers)
+    assert drift.status_code == 200, drift.text
+    assert any(item["column"] == "split" and item["change"] == "added" for item in drift.json()["changes"])
+    card = client.get(f"/api/v1/projects/{project_id}/datasets/{second_data['id']}/data-card", headers=headers)
+    assert card.status_code == 200, card.text
+    assert card.json()["sha256"] == second_data["sha256"]
+    assert card.json()["license"] == "CC BY 4.0"
