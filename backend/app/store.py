@@ -102,6 +102,31 @@ def init_db() -> None:
         CREATE INDEX IF NOT EXISTS idx_research_plans_project ON research_plans(project_id, created_at);
         CREATE TABLE IF NOT EXISTS approval_requests (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, milestone TEXT NOT NULL, artifact_type TEXT NOT NULL, artifact_id TEXT NOT NULL, artifact_version INTEGER NOT NULL, artifact_sha256 TEXT NOT NULL, summary TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','approved','changes_requested','rejected','stale')), requested_by TEXT NOT NULL REFERENCES users(id), decided_by TEXT REFERENCES users(id), rationale TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, decided_at TEXT);
         CREATE INDEX IF NOT EXISTS idx_approvals_project ON approval_requests(project_id, created_at);
+        CREATE TABLE IF NOT EXISTS research_workflow_runs (
+            id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            plan_id TEXT NOT NULL, plan_version INTEGER NOT NULL, workflow_type TEXT NOT NULL,
+            query TEXT NOT NULL, provider TEXT NOT NULL,
+            status TEXT NOT NULL CHECK(status IN ('queued','running','awaiting_approval','completed','failed','cancelled','rejected','needs_changes')),
+            current_stage TEXT NOT NULL, progress INTEGER NOT NULL DEFAULT 0,
+            attempt INTEGER NOT NULL DEFAULT 0, max_attempts INTEGER NOT NULL DEFAULT 3,
+            lease_owner TEXT, lease_expires_at TEXT, last_error TEXT NOT NULL DEFAULT '',
+            result_json TEXT NOT NULL DEFAULT '{}', created_by TEXT NOT NULL REFERENCES users(id),
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL, started_at TEXT, finished_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_research_workflow_project ON research_workflow_runs(project_id, created_at);
+        CREATE INDEX IF NOT EXISTS idx_research_workflow_queue ON research_workflow_runs(status, lease_expires_at, created_at);
+        CREATE TABLE IF NOT EXISTS research_workflow_events (
+            id TEXT PRIMARY KEY, workflow_id TEXT NOT NULL REFERENCES research_workflow_runs(id) ON DELETE CASCADE,
+            event_type TEXT NOT NULL, stage TEXT NOT NULL, payload_json TEXT NOT NULL, created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_research_workflow_events ON research_workflow_events(workflow_id, created_at);
+        CREATE TABLE IF NOT EXISTS research_workflow_checkpoints (
+            id TEXT PRIMARY KEY, workflow_id TEXT NOT NULL REFERENCES research_workflow_runs(id) ON DELETE CASCADE,
+            stage TEXT NOT NULL, checkpoint_key TEXT NOT NULL, payload_json TEXT NOT NULL,
+            payload_sha256 TEXT NOT NULL, created_at TEXT NOT NULL,
+            UNIQUE(workflow_id, stage, checkpoint_key)
+        );
+        CREATE INDEX IF NOT EXISTS idx_research_workflow_checkpoints ON research_workflow_checkpoints(workflow_id, stage);
         """)
         if isinstance(db, sqlite3.Connection):
             project_columns = {row["name"] for row in db.execute("PRAGMA table_info(projects)")}
