@@ -121,9 +121,9 @@ def claim_next(worker_id: str, lease_seconds: int = 900) -> dict | None:
     with store._lock, store.connect() as db:
         candidate = db.execute(
             """SELECT id FROM research_workflow_runs
-            WHERE status='queued' OR (status='running' AND lease_expires_at < ?)
+            WHERE (status='queued' AND (lease_expires_at IS NULL OR lease_expires_at < ?)) OR (status='running' AND lease_expires_at < ?)
             ORDER BY created_at LIMIT 1""",
-            (stamp,),
+            (stamp, stamp),
         ).fetchone()
         if not candidate:
             return None
@@ -131,8 +131,8 @@ def claim_next(worker_id: str, lease_seconds: int = 900) -> dict | None:
             """UPDATE research_workflow_runs
             SET status='running', lease_owner=?, lease_expires_at=?, attempt=attempt+1,
                 started_at=COALESCE(started_at,?), updated_at=?
-            WHERE id=? AND (status='queued' OR (status='running' AND lease_expires_at < ?))""",
-            (worker_id, expiry, stamp, stamp, candidate["id"], stamp),
+            WHERE id=? AND ((status='queued' AND (lease_expires_at IS NULL OR lease_expires_at < ?)) OR (status='running' AND lease_expires_at < ?))""",
+            (worker_id, expiry, stamp, stamp, candidate["id"], stamp, stamp),
         )
         if cursor.rowcount != 1:
             return None
@@ -144,7 +144,7 @@ def claim_next(worker_id: str, lease_seconds: int = 900) -> dict | None:
 def update_run(workflow_id: str, *, status: str | None = None, stage: str | None = None,
                progress: int | None = None, result: dict | None = None,
                last_error: str | None = None, clear_lease: bool = False,
-               finished: bool = False) -> None:
+               finished: bool = False, retry_delay_seconds: int | None = None) -> None:
     fields, values = ["updated_at=?"], [store.now()]
     if status is not None:
         fields.append("status=?"); values.append(status)
@@ -158,6 +158,9 @@ def update_run(workflow_id: str, *, status: str | None = None, stage: str | None
         fields.append("last_error=?"); values.append(last_error[:4000])
     if clear_lease:
         fields.extend(["lease_owner=NULL", "lease_expires_at=NULL"])
+    if retry_delay_seconds is not None:
+        fields.append("lease_expires_at=?")
+        values.append((datetime.now(timezone.utc) + timedelta(seconds=retry_delay_seconds)).isoformat())
     if finished:
         fields.append("finished_at=?"); values.append(store.now())
     values.append(workflow_id)
