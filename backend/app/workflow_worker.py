@@ -30,9 +30,6 @@ def process_one(worker_id: str) -> bool:
         return False
 
     workflow_id = run["id"]
-    if run["status"] == "cancelled":
-        return True
-
     # A saved stage result is authoritative; after a worker crash, do not repeat it.
     checkpoint = get_checkpoint(workflow_id, "literature_discovery")
     if checkpoint:
@@ -54,6 +51,7 @@ def process_one(worker_id: str) -> bool:
                 status="failed" if terminal else "queued",
                 last_error=message,
                 clear_lease=True,
+                retry_delay_seconds=None if terminal else min(60, 2 ** run["attempt"]),
                 finished=terminal,
             )
             add_event(workflow_id, "workflow_failed" if terminal else "workflow_retry_scheduled",
