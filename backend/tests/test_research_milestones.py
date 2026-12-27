@@ -104,6 +104,12 @@ def test_dataset_integrity_and_deterministic_split(tmp_path):
                           target_column="target", feature_columns=["group"])
     assert temporal["temporal_order_valid"] is True
 
+    stratified = make_split(str(path), schema, seed=19, train_fraction=.7, validation_fraction=.15,
+                            test_fraction=.15, strategy="stratified", target_column="target",
+                            feature_columns=["x", "group"])
+    for indices in stratified["row_indices"].values():
+        assert {rows_with_duplicate[index]["target"] for index in indices} == {0, 1}
+
 
 def test_approved_baseline_experiment_is_reproducible_and_gated(monkeypatch, tmp_path):
     monkeypatch.setattr(store.settings, "database_url", f"sqlite:///{tmp_path}/r5.db")
