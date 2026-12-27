@@ -432,8 +432,8 @@ async def upload_dataset(project_id: str, request: Request, file: UploadFile = F
         })
     except Exception as exc:
         file_path.unlink(missing_ok=True)
-        if "UNIQUE constraint failed" in str(exc):
-            raise HTTPException(409, "This dataset is already uploaded to this project") from exc
+        if "unique" in str(exc).lower():
+            raise HTTPException(409, "Dataset already exists or its version changed concurrently; refresh the project and retry") from exc
         raise
     return {
         **{key: dataset[key] for key in ("id", "project_id", "dataset_group_id", "version", "parent_dataset_id", "source_url", "license", "provenance", "filename", "sha256", "byte_size", "row_count", "column_count", "created_at")},
