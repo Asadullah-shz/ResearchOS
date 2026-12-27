@@ -1,6 +1,6 @@
 """Reproducible, researcher-reviewed publication package assembly."""
 from __future__ import annotations
-import hashlib, json, re, zipfile
+import hashlib, json, zipfile
 from pathlib import Path
 from datetime import datetime, timezone
 from app.manuscript_export import export_manuscript
