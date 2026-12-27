@@ -90,6 +90,16 @@ Any stage may enter `FAILED`, `CANCELLED`, or `NEEDS_RESEARCHER_INPUT`. Retryabl
 - Run bounded descriptive EDA against both formats.
 - Tests: schema validation, malformed input, bounds, API upload-to-analysis, existing CSV regression.
 
+### R2 — Durable workflow execution (initial vertical slice)
+- Added a separate worker process (`python -m app.workflow_worker`) so provider calls do not depend on an API request staying open.
+- Added durable workflow run records, lifecycle event history, and immutable SHA-256 stage checkpoints.
+- Worker claims use conditional updates and expiring leases; an expired running lease can be reclaimed after a worker crash.
+- Provider failures are recorded and automatically requeued up to three attempts with exponential backoff; terminal failures remain inspectable.
+- Added cancellation, manual retry for eligible failed runs, event/checkpoint inspection, and project-owner decisions at the literature-discovery approval gate.
+- A workflow can only start against the exact approved research-plan version.
+- Scope boundary: this increment checkpoints completed workflow stages around the existing LangGraph literature graph. It does **not** yet persist LangGraph internal node state, implement distributed queue fairness/heartbeats, or orchestrate dataset experiments and manuscript synthesis. Those remain work before the broader autonomy target is met.
+- Tests cover protocol gating, queued state, event persistence, checkpoint creation, owner approval, retry exhaustion, and cancellation. CI confirmation is required before accepting R2.
+
 ### R1 — Research planning and milestone approvals
 - Add versioned research plans, objectives, hypotheses, methods and milestone records.
 - Add approval request/approve/reject/revise endpoints and UI.
