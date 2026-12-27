@@ -28,3 +28,5 @@ prepare_swebench_csv.py
 # Local backup artifacts
 backups/
 *.dump
+test-data/convert_wine.py
+test-data/

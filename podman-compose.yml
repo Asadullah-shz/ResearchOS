@@ -47,7 +47,7 @@ services:
       STORAGE_DIR: /data/storage
       ENVIRONMENT: development
     volumes:
-      - researchos_data:/data
+      - researchos_pdf_storage:/data/storage:U
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready')"]
       interval: 20s
@@ -71,6 +71,6 @@ services:
     restart: unless-stopped
 
 volumes:
-  researchos_data:
+  researchos_pdf_storage:
   researchos_postgres:
   researchos_redis_data:
