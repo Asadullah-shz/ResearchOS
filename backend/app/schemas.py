@@ -343,7 +343,7 @@ class DatasetValidationRequest(BaseModel):
 class DatasetSplitRequest(BaseModel):
     seed: int = Field(default=42, ge=0, le=2_147_483_647)
     train_fraction: float = Field(default=0.7, gt=0, lt=1)
-    validation_fraction: float = Field(default=0.15, ge=0, lt=1)
+    validation_fraction: float = Field(default=0.15, gt=0, lt=1)
     test_fraction: float = Field(default=0.15, gt=0, lt=1)
     strategy: Literal["random", "group", "temporal"] = "random"
     group_column: str | None = Field(default=None, max_length=200)
