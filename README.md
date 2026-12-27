@@ -8,7 +8,7 @@ ResearchOS brings research planning, academic literature, source evidence, datas
 
 **From research question to a reviewable research package — with provenance and scientific integrity at every stage.**
 
-[Research workflow](docs/assets/researchos-workflow.svg) · [Architecture](docs/ARCHITECTURE.md) · [Autonomous research roadmap](docs/AUTONOMOUS_RESEARCH_ROADMAP.md) · [Sample manuscripts](docs/examples/README.md)
+[Research workflow](docs/assets/researchos-workflow.svg) · [Architecture](docs/ARCHITECTURE.md) · [Autonomous research roadmap](docs/AUTONOMOUS_RESEARCH_ROADMAP.md)
 
 </div>
 
@@ -146,11 +146,9 @@ This is one test scenario, not a complete P0–P8 acceptance run.
 
 | Page 3 | Page 4 |
 | :---: | :---: |
-| [![Sample manuscript page 3](docs/assets/white-wine-paper-page-3.png)](docs/assets/Physicochemical_Predictors_White_Wine_Quality_IEEE-1.pdf) | [![Sample manuscript page 4](docs/assets/Physicochemical_Predictors_White_Wine_Quality_IEEE-1.pdf) | [![Sample manuscript page 4](docs/assets/white-wine-paper-page-4.png)](docs/assets/Physicochemical_Predictors_White_Wine_Quality_IEEE-1.pdf) |
+| [![Sample manuscript page 3](docs/assets/white-wine-paper-page-3.png)](docs/assets/Physicochemical_Predictors_White_Wine_Quality_IEEE-1.pdf) | [![Sample manuscript page 4](docs/assets/white-wine-paper-page-4.png)](docs/assets/Physicochemical_Predictors_White_Wine_Quality_IEEE-1.pdf) |
 
 </details>
-
-See [sample manuscript artifacts and notes](docs/examples/README.md) for context and limitations.
 
 ## Scientific integrity and researcher responsibility
 
@@ -173,6 +171,5 @@ ResearchOS is designed to support rigorous research, not to replace domain exper
 | [Product requirements](docs/PRD.md) | Product vision, users, functional scope, non-functional requirements, and release acceptance. |
 | [Development guide](docs/DEVELOPMENT.md) | Verified implementation notes, current status, engineering decisions, and remaining work. |
 | [Getting started](docs/GETTING_STARTED.md) | Installation, configuration, local run, and verification instructions. |
-| [Sample manuscript artifacts](docs/examples/README.md) | Generated manuscript examples and their interpretation. |
 
 The root README is the public product overview: capabilities, workflow, architecture priorities, results, and examples. **All installation steps, environment configuration, commands, test instructions, CI details, and engineering notes remain in the separate technical documentation.**
