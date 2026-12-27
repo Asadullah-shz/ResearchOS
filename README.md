@@ -124,6 +124,6 @@ The Vite app defaults to `http://localhost:5173` and uses `VITE_API_URL` to loca
 7. Extend manuscript editing with rich formatting, citation styles, source-to-claim support checks, and export validation.
 8. Frontend E2E/accessibility tests, workflow progress UI, backups, monitoring, and deployment.
 
-See [docs/PRD.md](docs/PRD.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+See [docs/PRD.md](docs/PRD.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/AUTONOMOUS_RESEARCH_ROADMAP.md](docs/AUTONOMOUS_RESEARCH_ROADMAP.md), and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ResearchOS must not fabricate sources, citations, research data, or results. AI drafts need source traceability, uncertainty labels, and researcher review.
