@@ -47,9 +47,14 @@ jobs:
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
-      - run: docker build -t researchos-api ./backend
-        working-directory: .
-      - run: docker build -t researchos-web ./frontend
-        working-directory: .
-      - run: docker compose config --quiet
-        working-directory: .
+      - name: Install Podman tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman
+          python -m pip install --user podman-compose
+      - name: Build API Containerfile
+        run: podman build -t researchos-api -f backend/Containerfile backend
+      - name: Build frontend Containerfile
+        run: podman build -t researchos-web -f frontend/Containerfile frontend
+      - name: Validate Podman Compose configuration
+        run: ~/.local/bin/podman-compose -f podman-compose.yml config
