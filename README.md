@@ -2,125 +2,224 @@
 
 # ResearchOS
 
-### An evidence-grounded workspace for reproducible research
+### From research question to a reproducible research paper.
 
-Plan research, discover academic literature, inspect source evidence, prepare datasets, run analyses, and create structured academic manuscripts in one workspace.
+ResearchOS is an AI-assisted research workspace that connects academic literature, research evidence, datasets, experiments, manuscript development, and publication preparation in one project-centered environment.
 
-[Research workflow](docs/assets/researchos-workflow.svg) · [Architecture](docs/ARCHITECTURE.md) · [Sample manuscripts](docs/examples/README.md) · [Get started](docs/GETTING_STARTED.md)
+**Research planning · Academic discovery · Evidence analysis · Dataset stewardship · Statistical experiments · Manuscript generation · Publication preparation**
 
 </div>
 
 ---
 
+## The research journey
 
-## What is ResearchOS?
-
-ResearchOS is a discipline-agnostic research environment for students, independent researchers, literature reviewers, and computational researchers. It connects research plans, academic sources, datasets, experiment configurations, results, citations, and manuscript revisions in a single project workspace.
-
-ResearchOS is designed around four principles:
-
-- **Traceability:** connect research claims to source passages, documents, pages, datasets, and experiment runs.
-- **Reproducibility:** preserve dataset fingerprints, configuration hashes, random seeds, package versions, and execution metadata.
-- **Scientific integrity:** expose uncertainty, missing evidence, limitations, and unreviewed content. Never fabricate sources, datasets, experiments, or findings.
-- **Researcher control:** keep consequential research decisions reviewable and auditable.
-
-
-## One of the Research Paper
-*Click any page below to open the full generated IEEE PDF manuscript.*
-
-| Page 1 | Page 2 |
-| :---: | :---: |
-| [![Page 1](docs/assets/white-wine-paper-page-1.png)](docs/assets/Physicochemical_Predictors_White_Wine_Quality_IEEE-1.pdf) | [![Page 2](docs/assets/white-wine-paper-page-2.png)](docs/assets/Physicochemical_Predictors_White_Wine_Quality_IEEE-1.pdf) |
-
-<details>
-<summary><b>View remaining pages (Pages 3–4)</b></summary>
-
-| Page 3 | Page 4 |
-| :---: | :---: |
-| [![Page 3](docs/assets/white-wine-paper-page-3.png)](docs/assets/Physicochemical_Predictors_White_Wine_Quality_IEEE-1.pdf) | [![Page 4](docs/assets/white-wine-paper-page-4.png)](docs/assets/Physicochemical_Predictors_White_Wine_Quality_IEEE-1.pdf) |
-
-</details>
-
-
-## Research workflow
+Research is an iterative process. ResearchOS helps keep the sources, evidence, datasets, methods, findings, and manuscript connected as a project develops.
 
 ![ResearchOS end-to-end research workflow](docs/assets/researchos-workflow.svg)
 
-1. **Plan** — define the research question, objectives, hypotheses, scope, methods, and protocol.
-2. **Discover** — search academic metadata providers, screen candidate papers, ingest PDFs, and extract page-aware evidence.
-3. **Prepare data** — ingest datasets, inspect schemas, profile data quality, preserve lineage, and validate data splits.
-4. **Analyze** — run supported statistical tests and machine-learning baselines with reproducibility metadata.
-5. **Synthesize** — prepare a revisioned manuscript using research plans, literature records, evidence, and experiment outputs.
-6. **Export** — generate DOCX, LaTeX, and PDF manuscripts using academic style profiles.
-7. **Review** — inspect citations, evidence support, statistical interpretation, limitations, and publication files.
+1. **Start with a research idea** — create a project around a topic, question, hypothesis, dataset, or source material.
+2. **Discover academic work** — search scholarly sources and collect relevant publication records.
+3. **Screen the literature** — organize candidate papers and record inclusion, exclusion, or uncertain decisions.
+4. **Inspect source material** — ingest PDFs, retrieve relevant passages, and preserve page-level provenance.
+5. **Prepare research data** — import datasets, inspect quality, document lineage, and create analysis splits.
+6. **Plan and run analyses** — define experiment configurations and run supported statistical or machine-learning methods.
+7. **Review findings** — inspect metrics, uncertainty, evidence relationships, and limitations.
+8. **Develop the manuscript** — assemble structured sections, references, tables, and research outputs.
+9. **Prepare publication materials** — format the manuscript and create a supporting publication package.
+10. **Make the final decision** — review authorship, declarations, and final files before any external submission.
 
-## Results and metrics
+The workflow can return to earlier stages when new literature, data-quality issues, or experimental findings change the direction of the research.
 
-The following figures come from a recorded browser-driven end-to-end test using the UCI White Wine Quality dataset. They demonstrate that ResearchOS can execute selected analysis workflows and record their outputs. They are **test-run results, not state-of-the-art claims or independently validated scientific findings**.
+## Current research capabilities
 
-### Recorded experiment results
+### 1. Research workspace and project management
 
-| Experiment | Metric | Recorded result |
+- Create research projects and manage project membership.
+- Organize research questions, hypotheses, protocols, papers, datasets, evidence, experiments, and manuscript revisions within project boundaries.
+- Use authenticated access and project roles to separate owners, editors, and viewers.
+- Preserve research artifacts and workflow history as work progresses.
+
+### 2. Academic literature discovery and screening
+
+ResearchOS currently connects to these academic metadata providers:
+
+- **Crossref** — publication metadata and DOI records.
+- **OpenAlex** — scholarly works and author/publication metadata.
+- **arXiv** — preprint discovery.
+- **Europe PMC** — biomedical and life-sciences literature.
+
+Literature workflows include:
+
+- Normalize and compare publication records, with DOI/title-based duplicate checks.
+- Review candidate papers and record include, exclude, or uncertain screening decisions.
+- Assess metadata completeness and identify available source information.
+- Check available Crossref correction and retraction relationships.
+- Import selected literature records into a project paper library for manuscript referencing.
+
+Provider metadata, abstracts, and retraction relationships are useful discovery signals; they are not substitutes for reading and evaluating the underlying research.
+
+### 3. PDF intelligence and evidence traceability
+
+- Ingest research PDFs and extract text into page-aware passages.
+- Search extracted passages using lexical relevance ranking.
+- Retain source filename, page, chunk, and passage provenance with retrieved evidence.
+- Extract candidate passages relating to methods, results, limitations, and study populations.
+- Create research claims and link candidate supporting evidence to them.
+- Preserve researcher assessments and distinguish candidate evidence from reviewed evidence.
+
+Evidence retrieval is currently lexical rather than fully semantic. Extracted passages and claim relationships require researcher assessment; automated extraction does not establish that a claim is scientifically true.
+
+### 4. Dataset ingestion and data stewardship
+
+ResearchOS currently supports **CSV, Parquet, XLSX, JSON, and JSONL** dataset ingestion.
+
+Dataset workflows include:
+
+- Preserve dataset versions, source details, uploader information, and file hashes.
+- Generate dataset descriptions and data-card information.
+- Inspect schema changes and data-quality indicators.
+- Identify missing values, duplicate rows, constant columns, and possible identifier columns.
+- Create reproducible random, stratified, group-aware, and temporal split manifests.
+- Check target-column configuration and flag selected leakage risks, including duplicate features across partitions.
+- Retain dataset and split provenance for experiment planning and approval.
+
+These diagnostics help identify potential problems; they do not guarantee that a dataset is unbiased, representative, or free of leakage.
+
+### 5. Statistical analysis and machine-learning experiments
+
+The current analysis toolkit includes:
+
+- **Statistical tests:** Welch independent t-test, paired t-test, Mann–Whitney U, Pearson correlation, Spearman correlation, and chi-square.
+- **Effect and uncertainty measures:** supported confidence intervals, Bonferroni adjustment for declared comparison families, and Cramér's V for chi-square.
+- **Machine learning:** CPU-based Random Forest classification and regression baselines.
+- **Experiment records:** dataset and configuration hashes, random seed, software versions, metrics, split information, and interpretation warnings.
+
+Experiment planning is tied to approved research protocol and dataset/split versions. Execution is limited to supported predefined analysis methods; ResearchOS does not execute arbitrary user-supplied Python or shell commands.
+
+### 6. Durable research workflows
+
+ResearchOS includes a persistent workflow lifecycle for supported research tasks:
+
+- Queue and track literature workflow jobs.
+- Preserve workflow events and stage checkpoints.
+- Recover work after worker interruptions and retry eligible failures.
+- Support cancellation and manual retry.
+- Display active workflow status and progress in the workspace.
+- Apply bounded retries and approval checks to supported workflow stages.
+
+The durable workflow foundation is not yet a fully autonomous orchestration of every research stage. Dataset experimentation, manuscript synthesis, and the complete research lifecycle are not all executed as one autonomous workflow.
+
+### 7. Manuscript development and academic formatting
+
+ResearchOS can generate structured, revisioned candidate manuscripts with sections such as:
+
+- Abstract and index terms
+- Introduction and related-work inventory
+- Materials and methods
+- Dataset quality and experimental setup
+- Recorded results and structured metric tables
+- Discussion prompts and limitations
+- Conclusion, declarations, references, and evidence traceability
+
+The manuscript workflow supports:
+
+- Revisioned manuscript sections and saved project papers.
+- Citation association and citation-ID integrity checks.
+- DOCX, LaTeX, and PDF exports.
+- Structured experiment-result tables across supported export formats.
+- Candidate synthesis using recorded protocols, experiments, and researcher-entered evidence links.
+- Exact-revision approval checks before publication packaging.
+
+Generated synthesis is a draft for researcher review. Metadata-only literature records are not presented as verified passage-level support, and interpretation or novelty claims still require scientific judgment.
+
+### 8. Publication preparation and supporting materials
+
+Available manuscript format profiles include:
+
+**IEEE conference · ACM article · Springer Nature journal · Elsevier journal · APA 7 · Vancouver · PRISMA 2020 · STROBE · Generic academic**
+
+Publication-package preparation can collect selected manuscript exports and supporting materials, including:
+
+- DOCX, LaTeX, and PDF files
+- BibTeX references and a source register
+- Research-integrity report and submission checklist
+- Package README and SHA-256 file manifest
+
+Package creation is approval-gated for the exact manuscript revision. ResearchOS prepares materials; it does not submit a paper to a journal or conference on the researcher's behalf.
+
+## Demonstrated research results
+
+The following results were recorded in a ResearchOS end-to-end test using the **UCI White Wine Quality dataset**. They demonstrate a baseline analysis workflow; they are not state-of-the-art results or independently validated scientific conclusions.
+
+
+---
+<div align="center">
+
+| Analysis | Metric | Recorded result |
 |---|---|---:|
 | Random Forest baseline | Test R² | **0.4698** |
 | Random Forest baseline | Test MAE | **0.4755** |
 | Random Forest baseline | Test RMSE | **0.6454** |
-| Alcohol vs. quality | Pearson correlation (r) | **0.4356** |
-| Alcohol vs. quality | 95% confidence interval | **[0.4126, 0.4580]** |
-| Alcohol vs. quality | Sample size (n) | **4,898** |
+| Alcohol vs. wine quality | Pearson correlation (r) | **0.4356** |
+| Alcohol vs. wine quality | 95% confidence interval | **[0.4126, 0.4580]** |
+| Alcohol vs. wine quality | Observations (n) | **4,898** |
 
-### Results
+</div>
 
-![Result](docs/assets/researchos-white-wine-results-live.svg)
+---
 
+![ResearchOS white wine experiment results](docs/assets/researchos-white-wine-results-live.svg)
 
-### Manuscript integrity report
-![Integrity Report](docs/assets/researchos-manuscript-integrity.svg)
+**Interpretation:** the Random Forest metrics are baseline performance. The correlation indicates an association; it does not show that alcohol content causes a change in wine quality.
 
+## Research integrity and current boundaries
 
+![ResearchOS manuscript integrity results](docs/assets/researchos-manuscript-integrity.svg)
 
-The Random Forest is a baseline, not a tuned or externally validated model. The correlation is an association and does not establish causation.
+ResearchOS is designed to support researchers, not replace scientific judgment, peer review, or author responsibility.
 
-### End-to-end workflow evidence
+- Research claims should be traceable to source passages or recorded experiment outputs.
+- Bibliographic metadata and abstracts must not be mistaken for verified full-text evidence.
+- Uncertainty, contradictory findings, incomplete source access, and limitations should remain visible.
+- Results must be reported honestly, including negative or inconclusive findings.
+- Dataset licenses, privacy, consent, ethics, and access requirements must be respected.
+- Researchers remain responsible for interpretation, authorship, final review, and external submission.
 
-The recorded run completed registration and login, project creation, protocol approval, literature discovery, PDF ingestion, claim/evidence linking, dataset ingestion, exploratory data analysis, integrity checks, Random Forest and Pearson experiments, and a durable workflow queue check.
+**Autonomy status:** ResearchOS has foundations for autonomous task execution and bounded workflow recovery, but it is not yet a fully autonomous research system. Full-text acquisition, semantic/hybrid evidence retrieval, broader research methods, complete end-to-end orchestration, and production hardening remain areas of active development. The current capabilities should be treated as an evolving research platform, not a guarantee of publication acceptance or scientific validity.
 
-DOCX, LaTeX, and PDF export artifacts were recorded. Manuscript synthesis and publication-package completion were **partial**: synthesis retained warnings about unverified passage-level evidence and the need for researcher interpretation. The publication ZIP was blocked because approval for the exact manuscript revision was missing; the browser test also timed out while waiting for the download event.
+## A generated research paper
 
-These results describe one test scenario. They do not establish full autonomous research capability, publication readiness, or production reliability.
+A sample IEEE-style manuscript produced from the White Wine Quality research workflow:
 
-## Core capabilities
+| Manuscript page 1 | Manuscript page 2 |
+| :---: | :---: |
+| [![Sample paper page 1](docs/assets/white-wine-paper-page-1.png)](docs/assets/Physicochemical_Predictors_White_Wine_Quality_IEEE-1.pdf) | [![Sample paper page 2](docs/assets/white-wine-paper-page-2.png)](docs/assets/Physicochemical_Predictors_White_Wine_Quality_IEEE-1.pdf) |
 
-- Research projects, versioned protocols, hypotheses, and workflow tracking.
-- Academic metadata search and literature discovery through Crossref, OpenAlex, arXiv, and Europe PMC.
-- PDF ingestion, page-aware text extraction, evidence search, and claim-to-evidence relationships.
-- Dataset ingestion for CSV, Parquet, JSON, JSONL, and XLSX, with schema inspection and data-quality diagnostics.
-- Exploratory data analysis, deterministic data splits, and leakage diagnostics.
-- Supported statistical tests and Random Forest classification/regression baselines.
-- Experiment records with dataset/configuration hashes, seeds, software versions, metrics, and warnings.
-- Revisioned manuscript editing, citation checks, and DOCX, LaTeX, and PDF exports.
-- Academic style profiles including IEEE conference, ACM, Springer Nature, Elsevier, APA 7, Vancouver, PRISMA 2020, and STROBE.
+<details>
+<summary><b>View pages 3–4</b></summary>
 
+| Manuscript page 3 | Manuscript page 4 |
+| :---: | :---: |
+| [![Sample paper page 3](docs/assets/white-wine-paper-page-3.png)](docs/assets/Physicochemical_Predictors_White_Wine_Quality_IEEE-1.pdf) | [![Sample paper page 4](docs/assets/white-wine-paper-page-4.png)](docs/assets/Physicochemical_Predictors_White_Wine_Quality_IEEE-1.pdf) |
 
-## Research integrity
+</details>
 
-ResearchOS supports research work; it does not replace domain expertise, statistical review, ethics approval, peer review, or author responsibility.
+## Research artifacts
 
-- Distinguish bibliographic metadata and abstracts from inspected full-text evidence.
-- Treat model-generated claims and evidence links as candidates until reviewed.
-- Preserve dataset, source, experiment, and manuscript provenance.
-- Report null, negative, and inconclusive results honestly.
-- Document assumptions, limitations, uncertainty, and threats to validity.
-- Verify citations against authoritative publisher or registry records.
-- The researcher remains responsible for authorship, ethics, disclosure, licensing, and external submission.
+A project can bring together:
 
-## Documentation
+- Research questions, objectives, hypotheses, and protocol versions.
+- Academic publication records, ingested papers, and passage-level evidence.
+- Dataset versions, data-quality reports, and split manifests.
+- Experiment configurations, metrics, reproducibility metadata, and visualizations.
+- Revisioned manuscript sections, citations, figures, and tables.
+- Integrity assessments, limitations, publication checklists, and packaged files.
 
-- [Getting started: installation, configuration, and run commands](docs/GETTING_STARTED.md)
-- [Technical development guide and implementation status](docs/DEVELOPMENT.md)
-- [Product requirements](docs/PRD.md)
-- [System architecture](docs/ARCHITECTURE.md)
-- [Autonomous research roadmap](docs/AUTONOMOUS_RESEARCH_ROADMAP.md)
-- [Sample manuscript artifacts and notes](docs/examples/README.md)
+---
 
-The root README is the project overview and results page. Setup instructions, environment configuration, Docker/Podman commands, local run commands, test commands, CI details, and engineering implementation notes are maintained in the linked technical documentation.
+<div align="center">
+
+**ResearchOS — connecting literature, data, experiments, and scientific writing in one research journey.**
+
+</div>

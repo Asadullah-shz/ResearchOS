@@ -21,16 +21,17 @@ coverage/
 .vscode/
 .idea/
 ResearchOS-Test-Materials/
-ResearchOS-Test-Materials/datasets/swe_bench_test_manifest.json
-ResearchOS-Test-Materials/datasets/swe_bench_test.csv
 prepare_swebench_csv.py
 
 # Local backup artifacts
 backups/
 *.dump
-test-data/convert_wine.py
-test-data/
-research_projects/
-research_projects/01_explainable_ml_tabular
-research_projects/02_explainable_ml_tabular
-south_german_credit.csv
+
+# Local datasets and generated research outputs
+/test-data/*.zip
+/south_german_credit.csv
+/research_projects/*/data/raw/
+/research_projects/*/data/processed/
+/research_projects/*/experiments/logs/
+/research_projects/*/experiments/models/
+/research_projects/*/tables/
