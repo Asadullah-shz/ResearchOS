@@ -675,7 +675,7 @@ export default function App() {
       const response = await fetch(API_BASE + "/projects/" + projectId + "/manuscripts/" + manuscript.id + "/publication-package", {
         method: "POST",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({ expected_version: manuscript.version, target_name: "generic", include_formats: ["docx", "latex", "pdf"] }),
+        body: JSON.stringify({ expected_version: manuscript.version, target_name: "generic_academic_v1", include_formats: ["docx", "latex", "pdf"] }),
       });
       if (!response.ok) {
         let message = "Publication package failed: " + response.status;
