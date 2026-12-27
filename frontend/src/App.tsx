@@ -154,8 +154,8 @@ export default function App() {
       const payload = {
         title: planTitle,
         research_question: selectedProject?.research_question || question || "Define the research question in the project overview.",
-        objectives: planObjectives.split("\\n").map((item) => item.trim()).filter(Boolean),
-        hypotheses: planHypotheses.split("\\n").map((item) => item.trim()).filter(Boolean),
+        objectives: planObjectives.split(/\r?\n/).map((item) => item.trim()).filter(Boolean),
+        hypotheses: planHypotheses.split(/\r?\n/).map((item) => item.trim()).filter(Boolean),
         methodology: planMethodology,
         inclusion_criteria: ["Relevant to the stated research question", "Provides identifiable methods or evidence"],
         exclusion_criteria: ["Duplicate records", "Insufficient bibliographic or methodological information"],
