@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="880" viewBox="0 0 1400 880" role="img" aria-labelledby="title desc">
+<title id="title">White wine quality: recorded baseline and correlation</title>
+<desc id="desc">Validation and test regression metrics with 735 observations per split, plus Pearson correlation of alcohol and quality and its 95 percent confidence interval. These are recorded experimental outputs, not an externally validated model.</desc>
+
+<rect x="0" y="0" width="1400" height="880" rx="26" fill="#f8fafc" stroke="none"/>
+<text x="68" y="68" font-family="Arial, Helvetica, sans-serif" font-size="38" font-weight="700" fill="#17263c" text-anchor="start">White wine quality: experimental results</text>
+<text x="68" y="108" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#536477" text-anchor="start">UCI White Wine Quality dataset  •  Random Forest regression  •  Pearson correlation</text>
+<rect x="60" y="144" width="1280" height="460" rx="18" fill="#ffffff" stroke="#d8e0e8"/>
+<text x="84" y="193" font-family="Arial, Helvetica, sans-serif" font-size="27" font-weight="700" fill="#17263c" text-anchor="start">Regression performance by evaluation split</text>
+<text x="84" y="224" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="400" fill="#536477" text-anchor="start">Lower MAE and RMSE are better; higher R² is better.</text>
+<rect x="902" y="172" width="24" height="20" rx="3" fill="#2879b8" stroke="none"/>
+<text x="938" y="189" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="400" fill="#536477" text-anchor="start" id="validationLegend">Validation (n = 735)</text>
+<rect x="902" y="207" width="24" height="20" rx="3" fill="#159789" stroke="none"/>
+<text x="938" y="224" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="400" fill="#536477" text-anchor="start" id="testLegend">Test (n = 735)</text>
+<text x="86" y="330" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="700" fill="#17263c" text-anchor="start">MAE</text>
+<text x="86" y="356" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="400" fill="#536477" text-anchor="start">score points</text>
+<rect x="260" y="300" width="480" height="24" rx="4" fill="#edf3f7" stroke="none"/>
+<g id="validationMAEGroup"><title>Validation MAE: 0.4649596225015141 quality-score points</title>
+<rect x="260" y="300" width="278.9757735009085" height="24" rx="4" fill="#2879b8" stroke="none" id="validationMAEBar"/>
+</g>
+<text x="755" y="319" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#17263c" text-anchor="start" id="validationMAEValue">0.4650</text>
+<rect x="260" y="332" width="480" height="24" rx="4" fill="#edf3f7" stroke="none"/>
+<g id="testMAEGroup"><title>Test MAE: 0.4754577104373365 quality-score points</title>
+<rect x="260" y="332" width="285.2746262624019" height="24" rx="4" fill="#159789" stroke="none" id="testMAEBar"/>
+</g>
+<text x="755" y="351" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#17263c" text-anchor="start" id="testMAEValue">0.4755</text>
+<text x="86" y="443" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="700" fill="#17263c" text-anchor="start">RMSE</text>
+<text x="86" y="469" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="400" fill="#536477" text-anchor="start">score points</text>
+<rect x="260" y="413" width="480" height="24" rx="4" fill="#edf3f7" stroke="none"/>
+<g id="validationRMSEGroup"><title>Validation RMSE: 0.6190768853862139 quality-score points</title>
+<rect x="260" y="413" width="371.4461312317283" height="24" rx="4" fill="#2879b8" stroke="none" id="validationRMSEBar"/>
+</g>
+<text x="755" y="432" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#17263c" text-anchor="start" id="validationRMSEValue">0.6191</text>
+<rect x="260" y="445" width="480" height="24" rx="4" fill="#edf3f7" stroke="none"/>
+<g id="testRMSEGroup"><title>Test RMSE: 0.6454223395291103 quality-score points</title>
+<rect x="260" y="445" width="387.25340371746614" height="24" rx="4" fill="#159789" stroke="none" id="testRMSEBar"/>
+</g>
+<text x="755" y="464" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#17263c" text-anchor="start" id="testRMSEValue">0.6454</text>
+<line x1="260.0" y1="530" x2="260.0" y2="539" stroke="#d8e0e8" stroke-width="1.5"/>
+<text x="260.0" y="563" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="400" fill="#536477" text-anchor="middle" id="errorTick0">0.0</text>
+<line x1="380.0" y1="530" x2="380.0" y2="539" stroke="#d8e0e8" stroke-width="1.5"/>
+<text x="380.0" y="563" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="400" fill="#536477" text-anchor="middle" id="errorTick1">0.2</text>
+<line x1="500.0" y1="530" x2="500.0" y2="539" stroke="#d8e0e8" stroke-width="1.5"/>
+<text x="500.0" y="563" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="400" fill="#536477" text-anchor="middle" id="errorTick2">0.4</text>
+<line x1="620.0" y1="530" x2="620.0" y2="539" stroke="#d8e0e8" stroke-width="1.5"/>
+<text x="620.0" y="563" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="400" fill="#536477" text-anchor="middle" id="errorTick3">0.6</text>
+<line x1="740.0" y1="530" x2="740.0" y2="539" stroke="#d8e0e8" stroke-width="1.5"/>
+<text x="740.0" y="563" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="400" fill="#536477" text-anchor="middle" id="errorTick4">0.8</text>
+<line x1="260" y1="530" x2="740" y2="530" stroke="#9aabba" stroke-width="1.5"/>
+<text x="500" y="590" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="400" fill="#536477" text-anchor="middle">Error (quality-score points)</text>
+<line x1="847" y1="273" x2="847" y2="574" stroke="#d8e0e8" stroke-width="1.5"/>
+<text x="890" y="288" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="700" fill="#17263c" text-anchor="start">R²</text>
+<text x="938" y="288" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" fill="#536477" text-anchor="start">Coefficient of determination</text>
+<text x="890" y="322" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" fill="#536477" text-anchor="start">Validation</text>
+<rect x="890" y="330" width="330" height="28" rx="5" fill="#edf3f7" stroke="none"/>
+<g id="validationR2Group"><title>Validation R-squared: 0.5112839012078794</title>
+<rect x="890" y="330" width="168.7236873986002" height="28" rx="5" fill="#2879b8" stroke="none" id="validationR2Bar"/>
+</g>
+<text x="1292" y="351" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#17263c" text-anchor="end" id="validationR2Value">0.5113</text>
+<text x="890" y="394" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" fill="#536477" text-anchor="start">Test</text>
+<rect x="890" y="402" width="330" height="28" rx="5" fill="#edf3f7" stroke="none"/>
+<g id="testR2Group"><title>Test R-squared: 0.4697869024179711</title>
+<rect x="890" y="402" width="155.02967779793045" height="28" rx="5" fill="#159789" stroke="none" id="testR2Bar"/>
+</g>
+<text x="1292" y="423" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#17263c" text-anchor="end" id="testR2Value">0.4698</text>
+<line x1="890" y1="510" x2="1220" y2="510" stroke="#9aabba" stroke-width="1.5"/>
+<line x1="890.0" y1="510" x2="890.0" y2="520" stroke="#d8e0e8" stroke-width="1.5"/>
+<text x="890.0" y="545" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" fill="#536477" text-anchor="middle" id="r2Tick0">0</text>
+<line x1="972.5" y1="510" x2="972.5" y2="520" stroke="#d8e0e8" stroke-width="1.5"/>
+<text x="972.5" y="545" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" fill="#536477" text-anchor="middle" id="r2Tick1">0.25</text>
+<line x1="1055.0" y1="510" x2="1055.0" y2="520" stroke="#d8e0e8" stroke-width="1.5"/>
+<text x="1055.0" y="545" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" fill="#536477" text-anchor="middle" id="r2Tick2">0.5</text>
+<line x1="1137.5" y1="510" x2="1137.5" y2="520" stroke="#d8e0e8" stroke-width="1.5"/>
+<text x="1137.5" y="545" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" fill="#536477" text-anchor="middle" id="r2Tick3">0.75</text>
+<line x1="1220.0" y1="510" x2="1220.0" y2="520" stroke="#d8e0e8" stroke-width="1.5"/>
+<text x="1220.0" y="545" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" fill="#536477" text-anchor="middle" id="r2Tick4">1</text>
+<line x1="890" y1="330" x2="890" y2="358" stroke="#8ea1b1" stroke-width="1.5" stroke-dasharray="4 4" id="r2Zero1"/>
+<line x1="890" y1="402" x2="890" y2="430" stroke="#8ea1b1" stroke-width="1.5" stroke-dasharray="4 4" id="r2Zero2"/>
+<text x="1055.0" y="576" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="400" fill="#536477" text-anchor="middle">R² (dimensionless)</text>
+<rect x="60" y="628" width="1280" height="195" rx="18" fill="#ffffff" stroke="#d8e0e8"/>
+<text x="84" y="674" font-family="Arial, Helvetica, sans-serif" font-size="27" font-weight="700" fill="#17263c" text-anchor="start">Pearson correlation: alcohol vs. quality</text>
+<text x="84" y="710" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="400" fill="#536477" text-anchor="start" id="corrContext">n = 4,898  •  p = 5.61 × 10⁻²²⁶</text>
+<text x="84" y="753" font-family="Arial, Helvetica, sans-serif" font-size="32" font-weight="700" fill="#2879b8" text-anchor="start" id="corrValue">r = 0.4356</text>
+<text x="84" y="785" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="400" fill="#536477" text-anchor="start" id="corrCI">95% CI [0.4126, 0.4580]</text>
+<line x1="590" y1="733" x2="1260" y2="733" stroke="#b8c8d5" stroke-width="2"/>
+<line x1="925.0" y1="711" x2="925.0" y2="751" stroke="#8ea1b1" stroke-width="1.5" stroke-dasharray="4 4"/>
+<g id="corrGroup"><title>Pearson r = 0.4355747154613735; 95% CI [0.4126015461198814, 0.4579941448431862]</title>
+<line x1="1063.2215179501602" y1="733" x2="1078.4280385224674" y2="733" stroke="#2879b8" stroke-width="6" id="ciLine"/>
+<line x1="1063.2215179501602" y1="720" x2="1063.2215179501602" y2="746" stroke="#2879b8" stroke-width="2" id="ciLeft"/>
+<line x1="1078.4280385224674" y1="720" x2="1078.4280385224674" y2="746" stroke="#2879b8" stroke-width="2" id="ciRight"/>
+<circle cx="1070.9175296795602" cy="733" r="8" fill="#2879b8" id="corrDot"/>
+</g>
+<line x1="590.0" y1="739" x2="590.0" y2="746" stroke="#d8e0e8" stroke-width="1.5"/>
+<text x="590.0" y="776" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="400" fill="#536477" text-anchor="middle">−1</text>
+<line x1="757.5" y1="739" x2="757.5" y2="746" stroke="#d8e0e8" stroke-width="1.5"/>
+<text x="757.5" y="776" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="400" fill="#536477" text-anchor="middle">−0.5</text>
+<line x1="925.0" y1="739" x2="925.0" y2="746" stroke="#d8e0e8" stroke-width="1.5"/>
+<text x="925.0" y="776" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="400" fill="#536477" text-anchor="middle">0</text>
+<line x1="1092.5" y1="739" x2="1092.5" y2="746" stroke="#d8e0e8" stroke-width="1.5"/>
+<text x="1092.5" y="776" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="400" fill="#536477" text-anchor="middle">0.5</text>
+<line x1="1260.0" y1="739" x2="1260.0" y2="746" stroke="#d8e0e8" stroke-width="1.5"/>
+<text x="1260.0" y="776" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="400" fill="#536477" text-anchor="middle">1</text>
+<text x="925" y="802" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="400" fill="#536477" text-anchor="middle">Pearson r</text>
+<text x="68" y="856" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" fill="#536477" text-anchor="start">Source: recorded ResearchOS manuscript experiments; no external validation or causal inference.</text>
+<text x="1332" y="856" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="600" fill="#536477" text-anchor="end" id="snapshotStatus">Recorded snapshot</text>
+</svg>
