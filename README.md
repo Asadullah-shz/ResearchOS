@@ -44,19 +44,11 @@ The intended workflow connects the stages below. The current implementation cove
 
 ### Researcher approval gates
 
-ResearchOS is designed for high autonomy on bounded, reversible tasks while preserving researcher authority at consequential milestones:
+The product target is **fully autonomous research execution**: after the researcher supplies a topic, question, dataset, or source materials, ResearchOS should independently select a defensible direction, discover and inspect literature, design methods, prepare data, run and iterate bounded experiments, validate results, synthesize evidence, and prepare the manuscript and publication package. The intended researcher approval point is the **completed final submission package**, not routine intermediate stages.
 
-| Gate | Researcher review |
-|---|---|
-| G1 | Research protocol, question, scope, objectives, and hypotheses |
-| G2 | Literature screening decisions and evidence-base quality |
-| G3 | Dataset version, provenance, preprocessing, splits, and methods |
-| G4 | Exact experiment configuration and execution plan |
-| G5 | Findings, statistical outputs, uncertainty, and claim-evidence links |
-| G6 | Complete manuscript, references, authorship, and disclosures |
-| G7 | Final publication package, venue requirements, and declarations |
+Autonomy does not authorize fabricated evidence, unsupported claims, unlicensed data use, or bypassing ethics, consent, privacy, institutional, or legal requirements. The system must stop and explain blockers when required evidence, permissions, or execution budgets are unavailable. Final approval is bound to the exact package version and content hash. ResearchOS does not submit papers to journals or conferences on the researcher's behalf.
 
-Approvals are bound to the exact artifact version and content hash. Changing an approved artifact requires a new approval. ResearchOS does not submit papers to journals or conferences on the researcher's behalf.
+**Implementation note:** this is the product target, not a claim that every stage is already fully autonomous. Existing approval-gated workflows and worker coverage are still being migrated and tested; see the [autonomous research roadmap](docs/AUTONOMOUS_RESEARCH_ROADMAP.md).
 
 ## Features implemented
 
