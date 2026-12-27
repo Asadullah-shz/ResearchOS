@@ -314,3 +314,8 @@ class ResearchWorkflowCreate(BaseModel):
 class ResearchWorkflowDecision(BaseModel):
     decision: Literal["approved", "changes_requested", "rejected"]
     rationale: str = Field(default="", max_length=4000)
+
+
+class LiteratureScreeningDecision(BaseModel):
+    decision: Literal["included", "excluded", "uncertain"]
+    rationale: str = Field(default="", max_length=4000)
