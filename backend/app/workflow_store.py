@@ -233,6 +233,13 @@ def decide_run(project_id: str, workflow_id: str, user_id: str, decision: str, r
     checkpoint = get_checkpoint(workflow_id, "literature_discovery")
     if not checkpoint:
         raise ValueError("The literature discovery checkpoint is missing; approval cannot be recorded")
+    with store.connect() as db:
+        unresolved = db.execute(
+            "SELECT COUNT(*) AS total FROM research_literature_candidates WHERE workflow_id=? AND screening_status IN ('awaiting_researcher_screening','uncertain')",
+            (workflow_id,),
+        ).fetchone()["total"]
+    if unresolved:
+        raise ValueError(f"{unresolved} literature candidate(s) still require screening or full-text review")
     canonical_result = json.dumps(snapshot["result"], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     result_digest = hashlib.sha256(canonical_result.encode("utf-8")).hexdigest()
     if result_digest != checkpoint["payload_sha256"]:
