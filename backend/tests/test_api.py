@@ -156,7 +156,7 @@ def test_parquet_dataset_upload_and_analysis(monkeypatch, tmp_path):
         headers=headers,
         json={"max_rows": 100},
     )
-    assert analysis.status_code == 200
+    assert analysis.status_code == 201
     assert analysis.json()["result"]["source_format"] == "parquet"
     assert analysis.json()["result"]["numeric_summary"][0]["mean"] == 2.0
 
