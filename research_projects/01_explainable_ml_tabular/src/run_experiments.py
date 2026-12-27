@@ -103,12 +103,12 @@ def build_model(name: str, seed: int):
     if name == "Decision Tree":
         return DecisionTreeClassifier(max_depth=8, min_samples_leaf=20, random_state=seed)
     if name == "Random Forest":
-        return RandomForestClassifier(n_estimators=200, max_depth=14, min_samples_leaf=5, n_jobs=-1, random_state=seed)
+        return RandomForestClassifier(n_estimators=150, max_depth=12, min_samples_leaf=5, n_jobs=-1, random_state=seed)
     if name == "XGBoost":
         return XGBClassifier(
             n_estimators=250, max_depth=6, learning_rate=0.08,
             subsample=0.8, colsample_bytree=0.8, eval_metric="logloss",
-            n_jobs=-1, random_state=seed, verbosity=0,
+            tree_method="hist", n_jobs=-1, random_state=seed, verbosity=0,
         )
     if name == "MLP Neural Network":
         return MLPClassifier(hidden_layer_sizes=(64, 32), alpha=1e-3, early_stopping=True, max_iter=40, random_state=seed)
@@ -136,7 +136,7 @@ def extract_shap_values(name: str, model, X_bg: np.ndarray, X_eval: np.ndarray) 
         return np.asarray(vals)
     if name == "MLP Neural Network":
         # KernelSHAP on compact background for faithful model-agnostic SHAP
-        bg_small = shap.kmeans(X_bg, 25)
+        bg_small = shap.kmeans(X_bg, 15)
         explainer = shap.KernelExplainer(lambda z: model.predict_proba(z)[:, 1], bg_small)
         vals = explainer.shap_values(X_eval, silent=True)
         return np.asarray(vals)
@@ -229,9 +229,9 @@ def main():
     rng = np.random.default_rng(42)
     pos_idx = np.where(y_test == 1)[0]
     neg_idx = np.where(y_test == 0)[0]
-    shap_idx = np.concatenate([rng.choice(pos_idx, 200, replace=False), rng.choice(neg_idx, 600, replace=False)])
+    shap_idx = np.concatenate([rng.choice(pos_idx, 100, replace=False), rng.choice(neg_idx, 300, replace=False)])
     rng.shuffle(shap_idx)
-    mlp_shap_idx = shap_idx[:200]  # KernelSHAP subset (documented explicitly)
+    mlp_shap_idx = shap_idx[:150]  # KernelSHAP subset (documented explicitly)
     bg_idx = rng.choice(len(X_train), 200, replace=False)
     X_bg = X_train[bg_idx]
     X_shap = X_test[shap_idx]
@@ -381,7 +381,7 @@ def main():
         stability_rows.append({
             "model": name,
             "n_seeds_shap": len(seeds_used),
-            "n_eval_rows": 200 if name == "MLP Neural Network" else 800,
+            "n_eval_rows": 150 if name == "MLP Neural Network" else 400,
             "spearman_mean": float(np.mean(rhos)),
             "spearman_std": float(np.std(rhos, ddof=1)) if len(rhos) > 1 else 0.0,
             "jaccard_top5_mean": float(np.mean(jac5s)),
