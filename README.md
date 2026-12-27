@@ -152,6 +152,10 @@ Package creation is approval-gated for the exact manuscript revision. ResearchOS
 
 The following results were recorded in a ResearchOS end-to-end test using the **UCI White Wine Quality dataset**. They demonstrate a baseline analysis workflow; they are not state-of-the-art results or independently validated scientific conclusions.
 
+
+---
+<div align="center">
+
 | Analysis | Metric | Recorded result |
 |---|---|---:|
 | Random Forest baseline | Test R² | **0.4698** |
@@ -160,6 +164,10 @@ The following results were recorded in a ResearchOS end-to-end test using the **
 | Alcohol vs. wine quality | Pearson correlation (r) | **0.4356** |
 | Alcohol vs. wine quality | 95% confidence interval | **[0.4126, 0.4580]** |
 | Alcohol vs. wine quality | Observations (n) | **4,898** |
+
+</div>
+
+---
 
 ![ResearchOS white wine experiment results](docs/assets/researchos-white-wine-results-live.svg)
 
