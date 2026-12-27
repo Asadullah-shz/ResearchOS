@@ -58,6 +58,11 @@ class DocumentResponse(BaseModel):
     created_at: datetime
 
 
+    sha256: str
+    page_count: int
+    text_chars: int
+    created_at: datetime
+
 class DocumentChunkResponse(BaseModel):
     id: str
     document_id: str
@@ -68,6 +73,11 @@ class DocumentChunkResponse(BaseModel):
     char_start: int = Field(ge=0)
     char_end: int = Field(gt=0)
 
+    page_number: int
+    chunk_index: int
+    text: str
+    char_start: int
+    char_end: int
 
 class ResearchNoteCreate(BaseModel):
     title: str = Field(min_length=1, max_length=250)
