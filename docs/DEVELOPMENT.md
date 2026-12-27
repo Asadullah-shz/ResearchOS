@@ -354,3 +354,104 @@ A closer read of the failed assertion showed the test's seeded Redis key used a 
 - Added a PostgreSQL 16 integration test that creates two independent users/projects, writes a paper to one project, and verifies that the second project cannot see it and the second user has no membership in the first project.
 - CI verification is pending for the new test commit. This GitHub-only run did not execute pytest or Ruff locally.
 - Exact next task: expand PostgreSQL integration coverage to exercise foreign-key and uniqueness constraints, transaction rollback/atomicity, and the Alembic upgrade path from a clean database; then audit SQL placeholder translation and transaction behavior in the psycopg compatibility adapter. Do not describe production readiness as complete until these tests and deployment secret/TLS/backup controls are verified.
+
+---
+
+# Current implementation snapshot
+
+This section is intentionally maintained outside the public-facing root README. Keep engineering status, test evidence, and internal execution notes here.
+
+## Product target and autonomy boundary
+
+The long-term product target is autonomous research execution: after a researcher supplies a topic, question, dataset, or source materials, ResearchOS should select a defensible direction, discover and inspect literature, design methods, prepare data, run and iterate bounded experiments, validate results, synthesize evidence, and prepare a manuscript and publication package.
+
+The intended researcher approval point is the completed final submission package. This is a product target, not a statement that every stage is already autonomous. The system must not fabricate evidence, bypass licensing or ethics requirements, or conceal missing permissions and execution blockers. ResearchOS does not submit papers to journals or conferences on the researcher's behalf.
+
+## Implementation status
+
+ResearchOS is an active MVP, not a finished autonomous scientist or a production-certified publication platform.
+
+| Area | Current state |
+|---|---|
+| Authentication and project workspace | Implemented |
+| Academic metadata discovery and candidate screening | Initial provider workflows implemented |
+| PDF ingestion and page-aware evidence | Implemented; retrieval is lexical |
+| Research claims and evidence relations | Implemented; researcher assessment required |
+| Dataset ingestion, lineage, EDA, quality checks, and splits | Initial workflows implemented |
+| Statistical and ML baselines | Bounded CPU methods implemented |
+| Durable literature workflow | Initial worker/checkpoint lifecycle implemented |
+| Manuscript revisions and DOCX/LaTeX/PDF export | Initial workflow implemented |
+| Manuscript synthesis | Candidate synthesis; evidence review and researcher interpretation required |
+| Publication package | Approval-gated; latest E2E attempt did not complete |
+| Semantic/hybrid retrieval and evaluated reranking | Not yet complete |
+| Full multi-agent autonomous research across disciplines | Roadmap; not complete |
+| Production security, backups, monitoring, and deployment hardening | Not complete |
+
+These statuses must be refreshed against the current branch and CI before being presented as current.
+
+## Sample end-to-end run
+
+A browser-driven E2E run exercised a white-wine-quality research project using the UCI White Wine Quality dataset. This is an implementation test example, not a peer-reviewed study or validated scientific conclusion.
+
+The run recorded successful registration/login, project creation, protocol approval, literature discovery, PDF ingestion, claim/evidence linking, dataset ingestion, EDA, integrity checks, Random Forest and Pearson experiments, and a durable workflow queue check. Manuscript synthesis and publication-package completion were partial.
+
+Recorded experiment snapshot:
+
+| Experiment | Recorded output |
+|---|---:|
+| Random Forest test R² | 0.4698 |
+| Random Forest test MAE | 0.4755 |
+| Random Forest test RMSE | 0.6454 |
+| Alcohol vs. quality Pearson r | 0.4356 |
+| Pearson 95% confidence interval | [0.4126, 0.4580] |
+| Pearson sample size | 4,898 |
+
+The E2E report recorded DOCX, LaTeX, and PDF exports. Synthesis warned that bibliographic metadata and abstracts were not verified passage-level evidence and researcher interpretation remained necessary. The publication ZIP request was blocked because approval for the exact manuscript revision was missing; the browser test also timed out while waiting for the download event.
+
+Do not interpret these metrics as state-of-the-art performance. The Random Forest is a baseline, not a tuned or externally validated model. Correlation does not establish causation.
+
+## Verification commands
+
+Backend:
+
+```bash
+cd backend
+pytest -q
+ruff check app tests
+```
+
+Frontend:
+
+```bash
+cd frontend
+npm ci
+npm run build
+```
+
+GitHub Actions is the verification gate for pushed changes. Do not mark a change as passing until the relevant workflow run for the branch head completes successfully.
+
+## Repository layout
+
+```text
+ResearchOS/
+├── backend/                 # API, services, workflows, migrations, tests
+├── frontend/                # React + TypeScript + Vite application
+├── docs/
+│   ├── assets/              # Diagrams and sample visual assets
+│   ├── examples/            # Example manuscript artifacts and notes
+│   ├── ARCHITECTURE.md
+│   ├── PRD.md
+│   ├── DEVELOPMENT.md
+│   └── AUTONOMOUS_RESEARCH_ROADMAP.md
+├── .github/workflows/       # CI automation
+├── docker-compose.yml
+├── podman-compose.yml
+├── PROJECT_CONTEXT.md
+├── TASK_EXECUTION.md
+└── README.md
+```
+
+## Engineering task history
+
+For chronological implementation notes, decisions, and next tasks, see the repository-root [TASK_EXECUTION.md](../TASK_EXECUTION.md) and [PROJECT_CONTEXT.md](../PROJECT_CONTEXT.md). Keep those internal engineering records out of the root README.
+
