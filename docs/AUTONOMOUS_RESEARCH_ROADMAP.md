@@ -105,21 +105,21 @@ Any stage may enter `FAILED`, `CANCELLED`, or `NEEDS_RESEARCHER_INPUT`. Retryabl
 
 ### R3 — Literature and evidence quality
 - Target: provider adapters (Crossref, OpenAlex, arXiv, PubMed/Europe PMC as permitted), normalized source records, DOI/title resolution, retraction/correction checks, semantic/hybrid retrieval, passage-level evidence extraction and claim-evidence relations.
-- Implemented initial screening increment: persist project-scoped literature candidates with provider IDs, DOI, metadata and stable candidate keys; researchers can include, exclude or mark uncertain with rationale; decisions are audited.
-- The literature milestone is blocked until every candidate is screened as included or excluded. Uncertain candidates require further review.
-- Remaining: automatic full-text acquisition, retraction/correction screening, formal dual-review conflict resolution, full-text evidence extraction and evaluated semantic retrieval.
+- Implemented: Crossref, OpenAlex, arXiv and Europe PMC search adapters; DOI/title candidate deduplication; persistent researcher include/exclude/uncertain decisions; source metadata completeness assessment; Crossref correction/retraction relationship checks; PDF passage candidate extraction for methods, results, limitations and population with exact chunk/page/character provenance.
+- Evidence candidates remain unreviewed until a researcher links and assesses them. Crossref relationship data is incomplete and does not establish scientific quality.
+- Remaining: automated open-access full-text acquisition, publisher/retraction registry cross-checks, dual-review conflict resolution, semantic/hybrid retrieval evaluation and systematic evidence synthesis.
 
 ### R4 — Dataset acquisition and stewardship
 - Target: CSV, Parquet, XLSX, JSON/JSONL ingestion; immutable dataset versions; source/license/provenance; data cards; schema drift, missingness, duplicates, leakage and train/validation/test split checks; license-aware acquisition.
-- Implemented initial increment: bounded CSV/Parquet/JSON/JSONL/XLSX validation and descriptive EDA; filename-grouped dataset version lineage with parent links; optional source URL and license metadata; uploader/hash provenance.
-- Remaining: schema-drift checks, leakage diagnostics, split validation, richer data cards and automated dataset discovery/acquisition.
+- Implemented: five-format ingestion and descriptive EDA; immutable filename-grouped dataset lineage; source/license/uploader/hash provenance; data-card and schema-drift APIs; missingness, duplicate-row, constant-column and possible-identifier diagnostics; deterministic random, group-aware and temporal split manifests; target-in-feature validation and cross-partition duplicate-feature warnings.
+- Dataset versions and split manifests can be submitted for exact-hash G3 owner approval before experiment planning.
+- Remaining: external dataset repository discovery/acquisition, license compatibility automation, dataset-specific validation rules, stronger entity/time leakage detection, and review of split stratification/class balance.
 
 ### R5 — Methodology and reproducible analysis
-- Support quantitative, qualitative, mixed-method, observational, experimental, computational and review protocols.
-- Generate analysis plans with variables, assumptions, tests, effect sizes, confidence intervals, multiple-comparison controls and power considerations where appropriate.
-- Require G3 approval before analysis plans are accepted and G4 before executable experiments run.
-- Execute only approved jobs in isolated, resource-bounded containers; capture code, package lock, seed, hardware and logs.
-- Never infer causal effects from descriptive correlations.
+- Target: quantitative, qualitative, mixed-method, observational, experimental, computational and review protocols; analysis plans with assumptions, effect sizes, confidence intervals and multiple-comparison controls; isolated execution with captured code and environment.
+- Implemented initial quantitative engine: Welch independent t-test, paired t-test, Mann–Whitney U, Pearson/Spearman correlation, chi-square, and CPU Random Forest classification/regression baselines. Model baselines require persisted train/validation/test splits and do preprocessing fit only on training rows. G4 approval is bound to the exact experiment configuration hash and dataset version.
+- Each completed run records the dataset/config hashes, seed, Python and package versions, metrics and interpretation warnings. No user-supplied Python or shell commands are executed.
+- Remaining: power analysis, formal multiple-testing correction, confidence intervals across all methods, advanced model families, tuning, experiment queue/sandbox isolation, hardware/resource telemetry, qualitative/mixed-method tooling and broader statistical validation.
 
 ### R6 — Evidence-grounded synthesis and writing
 - Build a typed claim-evidence graph linking papers, passages, datasets, methods, experiments and results.
@@ -156,13 +156,12 @@ ResearchOS is not complete merely because agents can write text. A release is ac
 
 ## Implementation progress (2026-12-27)
 
-- **R0:** CSV and Parquet ingestion, validation, schema inference and bounded descriptive EDA.
-- **R1:** versioned research protocols, SHA-256-bound owner approvals, revision controls and Planning UI.
-- **R2:** durable worker-backed literature workflow, leases, checkpoints, retries, cancellation, event history and approval controls.
-- **R3:** persisted literature candidates, researcher screening decisions, audit history and screening-gated milestone approval.
-- **R4:** JSON/JSONL/XLSX added alongside CSV/Parquet; descriptive EDA supports all five formats; dataset version lineage and optional source/license provenance.
-- CI has passed the R2 implementation through backend tests, Ruff, frontend build, Docker builds and Compose validation. R3 and R4 implementation changes have passed backend tests, Ruff and frontend build in intermediate commits; the latest migration, API and UI changes are awaiting their own final CI confirmation.
-- No release-completion claim is made. Reproducible ML experiments, advanced statistics, full-text evidence extraction, autonomous synthesis, publication preparation and production hardening remain open milestones.
+- **R0–R2:** dataset foundation, immutable protocol approvals and durable worker-backed literature workflow.
+- **R3:** four academic metadata providers; persistent screening; source metadata and Crossref update checks; exact-provenance PDF evidence-passage candidates.
+- **R4:** five-format dataset ingestion; lineage and provenance; integrity/data-card/schema-drift reports; deterministic random/group/temporal split manifests and leakage diagnostics.
+- **R5:** predefined statistical tests and CPU Random Forest baselines; G3 dataset/split approval and G4 exact experiment approval; persisted results and environment manifests.
+- Current implementation is an incremental research platform, not yet a validated autonomous systematic-review or publication engine. Full-text acquisition, semantic evidence retrieval, broad scientific methods, robust execution isolation, manuscript synthesis and publication workflows remain open.
+- Latest GitHub Actions checks are being used to validate migrations, backend tests, Ruff, frontend production build, Docker builds and Compose configuration; do not infer release readiness until the latest run completes successfully.
 
 ## Current baseline
 
