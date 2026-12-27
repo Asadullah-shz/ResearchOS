@@ -827,11 +827,14 @@ def get_document_evidence_candidates(project_id: str, document_id: str, limit: i
     if not document:
         raise HTTPException(404, "Document not found")
     chunks = store.list_document_chunks(project_id, document_id)
+    for chunk in chunks:
+        chunk["filename"] = document["filename"]
+    candidates = extract_evidence_candidates(chunks, limit)
     return {
         "document_id": document_id,
-        "candidate_count": len(extract_evidence_candidates(chunks, limit)),
+        "candidate_count": len(candidates),
         "status": "candidate_unreviewed",
-        "candidates": extract_evidence_candidates(chunks, limit),
+        "candidates": candidates,
         "warning": "Candidates preserve source passages but are not verified claims or evidence assessments.",
     }
 
