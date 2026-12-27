@@ -1,64 +1,75 @@
 # ResearchOS — Task Execution Tracker
 
 Last audited: 2026-12-27
-Active branch: `Development`
 Repository: `Asadullah-shz/ResearchOS`
-
-## Verified baseline
-
-- Development head before this session: `bcd76266cbbcde57cb94df160dd9fcb7b3cf14ca`.
-- Backend CI passed on that commit.
-- Current Development implementation is an early backend foundation: FastAPI, SQLite persistence, academic metadata search, PDF text ingestion and page provenance, evidence/claim APIs, BM25-style lexical retrieval, authentication/RBAC, and Redis-backed authentication throttling.
-- Production PostgreSQL persistence, migrations, frontend, full LangGraph orchestration, dataset workflows, manuscript editing/export, semantic retrieval, and deployment hardening are not present on Development at this baseline.
-- A separate open PR (#3) contains a broad MVP milestone. Its CI passed, but GitHub rejected the merge due to conflicts. Do not force-merge or overwrite later project-scope/evidence-ownership fixes. Reconcile each overlapping file and preserve the Development branch protections.
+Active branch: `Development`
+Current audited head: `39baa9e22183e99f67418878078fd84ccb054f28`
 
 ## Completion estimate
 
-Provisional pre-integration estimate: **30%** of the full ResearchOS product scope. This is an engineering-scope estimate, not test coverage. Recalculate against the acceptance criteria below after every substantial milestone. Do not count code that exists only on an unmerged branch.
+**Approximately 50% functional-scope completion.** This is a provisional engineering estimate against `docs/PRD.md`, not a test-coverage percentage or production-readiness claim. The merged MVP adds a usable project workspace, literature discovery, evidence and PDF ingestion, dataset workflows, manuscript revisions/exports, PostgreSQL adapter/migrations, Redis throttling, and a React frontend. Major requirements remain incomplete: semantic retrieval, full evidence graph/synthesis, durable workflow execution, XLSX/JSON datasets and reproducible experiment execution, full manuscript citation styles/integrity, complete frontend/E2E coverage, and production operations.
 
-## Work completed in this session
+Do not increase the percentage for scaffolding alone. Re-score only when acceptance criteria are implemented and verified.
 
-- Added `backend/app/retrieval_evaluation.py` with Precision@K, Recall@K, Reciprocal Rank, NDCG@K, and a combined per-query evaluation summary.
-- Added `backend/tests/test_retrieval_evaluation.py` covering metric semantics, empty judgments, invalid inputs, graded relevance, and combined output.
-- Commits: `a8f75e1` and `25b6e1a`.
-- Initial CI exposed two incorrect test expectations (empty-set precision and the expected ideal NDCG ordering); the metric implementation was retained and the tests corrected in commit `c43b7ae`.
-- Initial failing run: https://github.com/Asadullah-shz/ResearchOS/actions/runs/52122309553.
-- Corrected commit CI: https://github.com/Asadullah-shz/ResearchOS/actions/runs/52122443062 (in progress at last check; do not mark the task green until it completes successfully).
+## Repository state
+
+- The 50% MVP milestone PR #3 is merged into `Development` as merge commit `dafa67f`.
+- No open pull requests were present at the latest audit.
+- `main` has not been modified by this work.
+- Work is being committed directly to the existing `Development` branch; no new branch is to be created.
+
+## Work completed in the current execution session
+
+1. Removed the duplicate `[project].dependencies` key in `backend/pyproject.toml`; retained the full runtime dependency set required by PostgreSQL, LangGraph, and manuscript exports. Commit: `4459609`.
+2. Repaired `docker-compose.yml`: removed duplicate Redis volume, API `DATABASE_URL`, and `depends_on` keys; configured PostgreSQL as the application database. Commit: `b002f72`.
+3. Updated the API container command to run Alembic migrations before starting Uvicorn. Commit: `bb17223`.
+4. Removed duplicate, broken register/login route definitions and consolidated auth throttling on the Redis-backed implementation. Commit: `1ff4c52`.
+5. Corrected retrieval-evaluation test expectations for an ideal top-k ranking. Commit: `26ccdfa`.
+6. Restored the `POST /api/v1/auth/login` route decorator after CI exposed the missing route. Commit: `b8e794a`.
+7. Removed an unused import flagged by Ruff. Commit: `e39bcc0`.
+8. Added `PostgresConnection.executemany` support because PDF chunk persistence uses batch inserts; added a regression test for placeholder translation. Commits: `2eae27d`, `39baa9e`.
+9. The branch also contains a PostgreSQL integration test for two-user/two-project isolation (commit `69511fa`) and an updated PostgreSQL implementation note in `docs/DEVELOPMENT.md` (commit `de79ff3`).
+
+## Verification state
+
+- CI run for `b8e794a`: pytest passed; Ruff failed only on an unused `Any` import in `retrieval_evaluation.py`. The unused import was removed in `e39bcc0`.
+- The latest CI run for `39baa9e` was queued/in progress at the time of this update. Do not mark the gate green until the latest branch-head run completes all steps: pytest, Ruff, frontend build, both Docker builds, and Compose config validation.
+- The previous failing runs are historical and must not be described as current green checks.
 
 ## Acceptance workstreams
 
 | Workstream | Completion condition | Status |
 |---|---|---|
-| Project foundation | Project lifecycle, questions, hypotheses, methods, membership, audit trail | Partial |
-| Literature discovery | Provider adapters, normalized records, screening decisions, deduplication | Partial |
+| Project foundation | Lifecycle, questions, hypotheses, methods, membership, audit trail | Partial |
+| Literature discovery | Multiple provider adapters, normalized metadata, screening decisions, deduplication | Partial |
 | PDF and provenance | Secure ingestion, page/section provenance, scoped retrieval, reprocessing | Partial |
-| Retrieval quality | Lexical + semantic/hybrid retrieval, researcher relevance judgments, offline evaluation | Partial |
-| Evidence and synthesis | Claim graph, contradiction/gap detection, evidence-grounded synthesis with review | Partial |
-| Research workflows | LangGraph workflows, durable checkpoints, retries, cancellation, human approvals | Not started / partial |
-| Dataset research | CSV/XLSX/JSON, versioning, reproducible EDA, isolated approved execution | Partial |
-| Manuscripts | Structured editor, citation styles, integrity validation, DOCX/LaTeX/PDF artifact tests | Partial |
-| Web application | Complete responsive researcher workspace, accessible states, API integration, E2E tests | Not started on Development |
-| Production operations | PostgreSQL, migrations, object storage, backups, monitoring, security review, deployment | Not started / partial |
+| Retrieval quality | Lexical + semantic/hybrid retrieval, reranking, benchmark and evaluation | Partial |
+| Evidence and synthesis | Typed evidence graph, contradictions/gaps, grounded synthesis and researcher review | Partial |
+| Research workflows | Durable checkpoints, retries, cancellation, approvals, execution logs | Partial |
+| Dataset research | CSV/XLSX/JSON, versioning, reproducible EDA/statistics and safe execution | Partial |
+| Manuscripts | Structured revisions, citation styles, source validation, tested DOCX/LaTeX/PDF exports | Partial |
+| Web application | Complete responsive workflows, accessibility, API integration and E2E tests | Partial |
+| Production operations | PostgreSQL migrations, object storage, backups, monitoring, security review and deployment | Partial |
 
 ## Next execution order
 
-1. Verify CI for the retrieval-evaluation commits.
-2. Reconcile PR #3 with Development without losing the evidence ownership and project-isolation fixes; integrate only after file-level review and green CI.
-3. Bring PostgreSQL + migrations and database integration tests onto Development.
-4. Integrate Redis auth throttling and validate fail-closed behavior under multi-worker conditions.
-5. Integrate and test the frontend against the actual Development API contract.
-6. Complete semantic/hybrid retrieval and build a versioned relevance benchmark; report metrics by query/domain.
-7. Implement durable research workflows, evidence-grounded synthesis, researcher approval, and failure recovery.
-8. Complete dataset versioning and sandboxed, reproducible statistical analysis.
-9. Complete manuscript revisions, citation styles, exports, and generated-artifact validation.
-10. Complete security, observability, backup/restore, deployment, accessibility, and end-to-end acceptance testing.
+1. Get the latest `Development` branch CI fully green; fix every new failure rather than weakening checks.
+2. Expand PostgreSQL integration tests for PDF batch insertion, foreign keys, uniqueness, transaction rollback, and migration upgrades.
+3. Replace the minimal psycopg compatibility adapter with a maintainable persistence abstraction and audit SQL dialect/transaction semantics.
+4. Implement semantic embeddings and pgvector-backed hybrid retrieval with a versioned, researcher-judged evaluation corpus.
+5. Implement durable research workflow state/checkpoint persistence, retries, cancellation, human approvals, and resumability.
+6. Extend dataset ingestion to XLSX/JSON, versioned source artifacts, schema validation, reproducible analysis metadata, and bounded execution.
+7. Complete evidence graph relations, contradiction/gap analysis, grounded synthesis, and human review.
+8. Complete manuscript citation styles and verify source support, not just citation ID existence; test generated artifacts.
+9. Complete frontend flows, accessibility, API error/loading states, and browser E2E tests.
+10. Complete object storage, observability, backup/restore drills, deployment hardening, and security review.
 
 ## Working rules
 
-- Work directly on the existing `Development` branch.
-- Do not create additional branches.
+- Work directly on `Development`; do not create new branches.
 - Leave `main` untouched.
 - Never force-push or force-merge.
-- Do not claim completion from scaffolding, mocked tests, or CI green alone.
-- Keep researcher review explicit for AI-generated interpretations, screening, synthesis, and final manuscripts.
-- Record commits, CI results, blockers, and revised completion estimate here.
+- Preserve existing project-isolation and evidence-provenance guarantees.
+- External papers, PDFs, datasets, and model outputs are untrusted input.
+- Researcher approval is mandatory for scientific interpretations, screening decisions, generated synthesis, code execution, and final manuscripts.
+- Do not claim 100% until every PRD acceptance criterion has implementation evidence and passing automated/manual verification.
