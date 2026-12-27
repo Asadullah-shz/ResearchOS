@@ -24,6 +24,7 @@ from app.manuscript_export import export_manuscript
 from app.manuscript_synthesis import build_evidence_grounded_sections
 from app.publication_package import build_publication_package
 from app.workflow_api import router as workflow_router
+from app.manuscript_readiness_api import router as manuscript_readiness_router
 import hashlib
 
 app = FastAPI(title=settings.app_name, version="0.3.0", description="ResearchOS research workspace API")
@@ -31,6 +32,7 @@ app = FastAPI(title=settings.app_name, version="0.3.0", description="ResearchOS 
 app.on_event("startup")(store.init_db)
 
 app.include_router(workflow_router)
+app.include_router(manuscript_readiness_router)
 
 
 @app.middleware("http")
