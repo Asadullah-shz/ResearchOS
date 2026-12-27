@@ -117,3 +117,46 @@ def test_cors_preflight_allows_manuscript_put():
     )
     assert response.status_code == 200
     assert "PUT" in response.headers["access-control-allow-methods"]
+
+
+def test_parquet_dataset_upload_and_analysis(monkeypatch, tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    import pyarrow.BufferOutputStream
+
+    monkeypatch.setattr(store.settings, "database_url", f"sqlite:///{tmp_path}/parquet.db")
+    monkeypatch.setattr(store.settings, "storage_dir", str(tmp_path / "storage"))
+    store.init_db()
+    headers = register_and_login()
+    project = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={"name": "Parquet integration test"},
+    )
+    assert project.status_code == 201
+    project_id = project.json()["id"]
+
+    sink = pa.BufferOutputStream()
+    pq.write_table(
+        pa.table({"score": [1.0, 2.0, 3.0], "system": ["A", "A", "B"]}),
+        sink,
+    )
+    uploaded = client.post(
+        f"/api/v1/projects/{project_id}/datasets/upload",
+        headers=headers,
+        files={"file": ("benchmark.parquet", sink.getvalue().to_pybytes(), "application/vnd.apache.parquet")},
+    )
+    assert uploaded.status_code == 201
+    dataset = uploaded.json()
+    assert dataset["filename"] == "benchmark.parquet"
+    assert dataset["row_count"] == 3
+    assert dataset["column_count"] == 2
+
+    analysis = client.post(
+        f"/api/v1/projects/{project_id}/datasets/{dataset['id']}/analysis",
+        headers=headers,
+        json={"max_rows": 100},
+    )
+    assert analysis.status_code == 200
+    assert analysis.json()["result"]["source_format"] == "parquet"
+    assert analysis.json()["result"]["numeric_summary"][0]["mean"] == 2.0
