@@ -6,7 +6,7 @@
 
 Plan research, discover academic literature, inspect source evidence, prepare datasets, run analyses, and create structured academic manuscripts in one workspace.
 
-[Architecture](docs/ARCHITECTURE.md) · [Product requirements](docs/PRD.md) · [Research workflow](docs/assets/researchos-workflow.svg) · [Sample PDFs](docs/examples/README.md)
+[Research workflow](docs/assets/researchos-workflow.svg) · [Architecture](docs/ARCHITECTURE.md) · [Sample manuscripts](docs/examples/README.md) · [Technical documentation](docs/DEVELOPMENT.md)
 
 </div>
 
@@ -35,6 +35,31 @@ ResearchOS is designed around four principles:
 6. **Export** — generate DOCX, LaTeX, and PDF manuscripts using academic style profiles.
 7. **Review** — inspect citations, evidence support, statistical interpretation, limitations, and publication files.
 
+## Results and metrics
+
+The following figures come from a recorded browser-driven end-to-end test using the UCI White Wine Quality dataset. They demonstrate that ResearchOS can execute selected analysis workflows and record their outputs. They are **test-run results, not state-of-the-art claims or independently validated scientific findings**.
+
+### Recorded experiment results
+
+| Experiment | Metric | Recorded result |
+|---|---|---:|
+| Random Forest baseline | Test R² | **0.4698** |
+| Random Forest baseline | Test MAE | **0.4755** |
+| Random Forest baseline | Test RMSE | **0.6454** |
+| Alcohol vs. quality | Pearson correlation (r) | **0.4356** |
+| Alcohol vs. quality | 95% confidence interval | **[0.4126, 0.4580]** |
+| Alcohol vs. quality | Sample size (n) | **4,898** |
+
+The Random Forest is a baseline, not a tuned or externally validated model. The correlation is an association and does not establish causation.
+
+### End-to-end workflow evidence
+
+The recorded run completed registration and login, project creation, protocol approval, literature discovery, PDF ingestion, claim/evidence linking, dataset ingestion, exploratory data analysis, integrity checks, Random Forest and Pearson experiments, and a durable workflow queue check.
+
+DOCX, LaTeX, and PDF export artifacts were recorded. Manuscript synthesis and publication-package completion were **partial**: synthesis retained warnings about unverified passage-level evidence and the need for researcher interpretation. The publication ZIP was blocked because approval for the exact manuscript revision was missing; the browser test also timed out while waiting for the download event.
+
+These results describe one test scenario. They do not establish full autonomous research capability, publication readiness, or production reliability.
+
 ## Core capabilities
 
 - Research projects, versioned protocols, hypotheses, and workflow tracking.
@@ -49,9 +74,9 @@ ResearchOS is designed around four principles:
 
 ## Manuscript format examples
 
-The repository includes sample manuscript previews in two widely used academic formats:
+The repository includes sample manuscript layouts in two widely used academic formats:
 
-| Style | PDF preview | Layout |
+| Style | PDF | Layout |
 |---|---|---|
 | IEEE conference | [Open IEEE PDF](docs/examples/ieee_researchos-manuscript-v1.pdf) | Two-column conference layout |
 | APA 7 | [Open APA 7 PDF](docs/examples/apa7_researchos-manuscript-v1.pdf) | APA-style manuscript layout |
@@ -59,56 +84,6 @@ The repository includes sample manuscript previews in two widely used academic f
 Both examples demonstrate formatting using the sample study, **“Physicochemical Predictors of White Wine Quality.”** They are demonstration artifacts, not publication-ready scientific papers. Review their limitations and placeholder sections before interpreting the content.
 
 See [the example artifact notes](docs/examples/README.md).
-
-## Getting started
-
-### Prerequisites
-
-- Python 3.12+
-- Node.js 22+
-- Docker Engine/Desktop or Podman with a Compose provider
-- Git
-
-### Start with Docker Compose
-
-From the repository root:
-
-```bash
-docker compose up --build
-```
-
-Services:
-
-- Frontend: http://localhost:5173
-- API: http://localhost:8000
-- Interactive API documentation: http://localhost:8000/docs
-- Health check: http://localhost:8000/health
-
-### Run the frontend separately
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-### Run the backend separately
-
-```bash
-cd backend
-python -m venv .venv
-
-# Windows PowerShell
-.venv\\Scripts\\Activate.ps1
-
-# macOS / Linux
-source .venv/bin/activate
-
-pip install -e ".[dev]"
-uvicorn app.main:app --reload
-```
-
-Configure environment values using the root `.env.example`. Never commit credentials, tokens, private papers, or private datasets.
 
 ## Research integrity
 
@@ -124,8 +99,10 @@ ResearchOS supports research work; it does not replace domain expertise, statist
 
 ## Documentation
 
-- [Architecture](docs/ARCHITECTURE.md)
 - [Product requirements](docs/PRD.md)
-- [Development guide, implementation status, and engineering notes](docs/DEVELOPMENT.md)
+- [System architecture](docs/ARCHITECTURE.md)
+- [Technical development guide, setup, commands, and verification](docs/DEVELOPMENT.md)
 - [Autonomous research roadmap](docs/AUTONOMOUS_RESEARCH_ROADMAP.md)
-- [Example manuscript artifacts](docs/examples/README.md)
+- [Sample manuscript artifacts and notes](docs/examples/README.md)
+
+All installation instructions, environment configuration, Docker/Podman commands, local run commands, test commands, CI details, and engineering implementation notes are maintained in the [technical development guide](docs/DEVELOPMENT.md), not on this front page.
