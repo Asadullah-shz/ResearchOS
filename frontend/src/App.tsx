@@ -439,8 +439,8 @@ export default function App() {
     event.preventDefault(); if (!pdf) return;
     const form = new FormData(); form.append("file", pdf); setBusy(true); setError("");
     try {
-      const result = await api<{ filename: string; text_chunks: number }>("/projects/" + projectId + "/papers/upload", token, { method: "POST", body: form });
-      setNotice("Indexed " + result.filename + ": " + result.text_chunks + " evidence chunks."); setPdf(null);
+      const result = await api<{ id: string; filename: string; text_chunks: number }>("/projects/" + projectId + "/papers/upload", token, { method: "POST", body: form });
+      setNotice("Indexed " + result.filename + ": " + result.text_chunks + " evidence chunks."); setUploadedDocumentId(result.id); setEvidenceCandidates([]); setPdf(null);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "PDF upload failed"); }
     finally { setBusy(false); }
   }
@@ -463,6 +463,138 @@ export default function App() {
       });
       setEda(result.result); setNotice("Descriptive analysis saved.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Dataset analysis failed"); }
+    finally { setBusy(false); }
+  }
+
+  async function validateSelectedDataset() {
+    if (!dataset) return;
+    setBusy(true); setError("");
+    try {
+      const report = await api<DatasetReport>("/projects/" + projectId + "/datasets/" + dataset.id + "/validation", token, {
+        method: "POST", body: JSON.stringify({ max_rows: 100000 }),
+      });
+      setDatasetValidation(report); setNotice("Dataset integrity report saved.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Dataset validation failed"); }
+    finally { setBusy(false); }
+  }
+
+  async function createSplitManifest() {
+    if (!dataset) return;
+    setBusy(true); setError("");
+    try {
+      const report = await api<DatasetReport>("/projects/" + projectId + "/datasets/" + dataset.id + "/splits", token, {
+        method: "POST", body: JSON.stringify({
+          seed: 42, train_fraction: 0.7, validation_fraction: 0.15, test_fraction: 0.15,
+          strategy: "random", target_column: targetColumn || null,
+          feature_columns: featureColumns.split(",").map((item) => item.trim()).filter(Boolean),
+        }),
+      });
+      setSplitManifest(report); setNotice("Deterministic split manifest created. Request owner approval before using it.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Dataset split failed"); }
+    finally { setBusy(false); }
+  }
+
+  async function requestArtifactApproval(artifactType: string, artifactId: string, version: number, digest: string, milestone: string, summary: string) {
+    const result = await api<Approval>("/projects/" + projectId + "/approvals", token, {
+      method: "POST", body: JSON.stringify({
+        milestone, artifact_type: artifactType, artifact_id: artifactId,
+        artifact_version: version, artifact_sha256: digest, summary,
+      }),
+    });
+    setApprovals((current) => [result, ...current]);
+    return result;
+  }
+
+  async function requestDatasetApproval() {
+    if (!dataset) return;
+    setBusy(true); setError("");
+    try {
+      await requestArtifactApproval("dataset", dataset.id, dataset.version, (dataset as any).sha256, "dataset_methods",
+        "Review dataset source, license, schema, integrity report and intended use.");
+      setNotice("Dataset approval requested from the project owner.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not request dataset approval"); }
+    finally { setBusy(false); }
+  }
+
+  async function requestSplitApproval() {
+    if (!splitManifest) return;
+    setBusy(true); setError("");
+    try {
+      await requestArtifactApproval("analysis", splitManifest.id, 1, String(splitManifest.result.split_sha256), "dataset_methods",
+        "Review the exact train, validation and test split manifest, target and feature definitions.");
+      setNotice("Split approval requested from the project owner.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not request split approval"); }
+    finally { setBusy(false); }
+  }
+
+  async function createExperimentPlan() {
+    if (!dataset) return;
+    setBusy(true); setError("");
+    try {
+      const created = await api<Experiment>("/projects/" + projectId + "/experiments", token, {
+        method: "POST", body: JSON.stringify({
+          name: experimentName, dataset_id: dataset.id, experiment_type: experimentType,
+          outcome_column: outcomeColumn || null, group_column: groupColumn || null,
+          first_column: firstColumn || null, second_column: secondColumn || null,
+          target_column: targetColumn || null,
+          feature_columns: featureColumns.split(",").map((item) => item.trim()).filter(Boolean),
+          split_sha256: splitManifest?.result.split_sha256 || null, seed: 42,
+          parameters: { alpha: 0.05 },
+        }),
+      });
+      setExperiments((current) => [created, ...current]);
+      await requestArtifactApproval("experiment", created.id, 1, created.config_sha256, "experiment_execution",
+        "Approve this exact experiment configuration, dataset version, statistical method and split before execution.");
+      setNotice("Experiment plan created. Owner approval is required before execution.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Experiment planning failed"); }
+    finally { setBusy(false); }
+  }
+
+  async function approveMilestone(approvalId: string) {
+    setBusy(true); setError("");
+    try {
+      const result = await api<Approval>("/projects/" + projectId + "/approvals/" + approvalId + "/decision", token, {
+        method: "POST", body: JSON.stringify({ decision: "approved", rationale: "Reviewed and approved this exact versioned research artifact." }),
+      });
+      setApprovals((current) => current.map((item) => item.id === approvalId ? result : item));
+      const updated = await api<Experiment[]>("/projects/" + projectId + "/experiments", token);
+      setExperiments(updated);
+      setNotice("Milestone approved.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Approval failed"); }
+    finally { setBusy(false); }
+  }
+
+  async function executeExperiment(experimentId: string) {
+    setBusy(true); setError("");
+    try {
+      const result = await api<Record<string, any>>("/projects/" + projectId + "/experiments/" + experimentId + "/run", token, { method: "POST" });
+      setExperimentRuns(result); setNotice("Approved experiment completed and its reproducibility manifest was saved.");
+      const updated = await api<Experiment[]>("/projects/" + projectId + "/experiments", token);
+      setExperiments(updated);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Experiment execution failed"); }
+    finally { setBusy(false); }
+  }
+
+  async function assessPaperQuality(paper: { title: string; authors: string[]; year?: number; doi?: string }) {
+    setBusy(true); setError("");
+    try {
+      const result = await api<Record<string, any>>("/projects/" + projectId + "/literature/source-quality", token, {
+        method: "POST", body: JSON.stringify({ ...paper, source_url: paper.doi ? "https://doi.org/" + paper.doi : null }),
+      });
+      setSourceQuality(result.assessment);
+      setNotice("Source metadata and Crossref update checks saved. Inspect warnings before citing.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Source assessment failed"); }
+    finally { setBusy(false); }
+  }
+
+  async function extractDocumentEvidence() {
+    if (!uploadedDocumentId) return;
+    setBusy(true); setError("");
+    try {
+      const result = await api<{ candidates: EvidenceCandidate[] }>("/projects/" + projectId + "/documents/" + uploadedDocumentId + "/evidence-candidates", token);
+      setEvidenceCandidates(result.candidates);
+      setNotice(result.candidates.length + " reviewable passage candidates extracted.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Evidence extraction failed"); }
     finally { setBusy(false); }
   }
 
