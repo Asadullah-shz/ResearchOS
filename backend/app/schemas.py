@@ -325,3 +325,66 @@ class ResearchWorkflowDecision(BaseModel):
 class LiteratureScreeningDecision(BaseModel):
     decision: Literal["included", "excluded", "uncertain"]
     rationale: str = Field(default="", max_length=4000)
+
+
+class LiteratureSourceQualityRequest(BaseModel):
+    title: str = Field(default="", max_length=2000)
+    authors: list[str] = Field(default_factory=list, max_length=100)
+    year: int | None = Field(default=None, ge=1400, le=2200)
+    doi: str | None = Field(default=None, max_length=255)
+    abstract: str = Field(default="", max_length=30000)
+    source_url: str | None = Field(default=None, max_length=2000)
+
+
+class DatasetValidationRequest(BaseModel):
+    max_rows: int = Field(default=100000, ge=1, le=100000)
+
+
+class DatasetSplitRequest(BaseModel):
+    seed: int = Field(default=42, ge=0, le=2_147_483_647)
+    train_fraction: float = Field(default=0.7, gt=0, lt=1)
+    validation_fraction: float = Field(default=0.15, ge=0, lt=1)
+    test_fraction: float = Field(default=0.15, gt=0, lt=1)
+    strategy: Literal["random", "group", "temporal"] = "random"
+    group_column: str | None = Field(default=None, max_length=200)
+    time_column: str | None = Field(default=None, max_length=200)
+    target_column: str | None = Field(default=None, max_length=200)
+    feature_columns: list[str] = Field(default_factory=list, max_length=200)
+    max_rows: int = Field(default=100000, ge=3, le=100000)
+
+
+class ExperimentCreate(BaseModel):
+    name: str = Field(min_length=3, max_length=250)
+    dataset_id: str = Field(min_length=1, max_length=100)
+    experiment_type: Literal["independent_t_test", "paired_t_test", "mann_whitney_u", "pearson_correlation", "spearman_correlation", "chi_square", "classification_baseline", "regression_baseline"]
+    outcome_column: str | None = Field(default=None, max_length=200)
+    group_column: str | None = Field(default=None, max_length=200)
+    first_column: str | None = Field(default=None, max_length=200)
+    second_column: str | None = Field(default=None, max_length=200)
+    feature_columns: list[str] = Field(default_factory=list, max_length=200)
+    target_column: str | None = Field(default=None, max_length=200)
+    split_sha256: str | None = Field(default=None, pattern=r"^[a-fA-F0-9]{64}$")
+    seed: int = Field(default=42, ge=0, le=2_147_483_647)
+    parameters: dict = Field(default_factory=dict)
+
+
+class ExperimentResponse(BaseModel):
+    id: str
+    project_id: str
+    dataset_id: str
+    dataset_sha256: str
+    config: dict
+    config_sha256: str
+    status: Literal["awaiting_approval", "approved", "running", "completed", "failed"]
+    created_by: str
+    created_at: datetime
+
+
+class ExperimentRunResponse(BaseModel):
+    id: str
+    project_id: str
+    experiment_id: str
+    status: Literal["completed", "failed"]
+    result: dict
+    manifest: dict
+    created_at: datetime
