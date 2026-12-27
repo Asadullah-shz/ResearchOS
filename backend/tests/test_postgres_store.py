@@ -105,7 +105,7 @@ def test_postgres_store_isolates_projects_and_enforces_membership(monkeypatch):
             "chunk_index": 0,
             "text": "A source passage persisted through PostgreSQL batch insertion.",
             "char_start": 0,
-            "char_end": 60,
+            "char_end": 62,
         }],
     )
     chunks = store.list_document_chunks(first_project["id"], document["id"])
