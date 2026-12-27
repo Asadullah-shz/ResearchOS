@@ -24,6 +24,9 @@ app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_cr
 
 app.on_event("startup")(store.init_db)
 
+from app.workflow_api import router as workflow_router
+app.include_router(workflow_router)
+
 
 @app.middleware("http")
 async def authenticate_and_authorize(request: Request, call_next):
