@@ -14,7 +14,7 @@ from app import store
 from app.academic_search import ProviderError, search_papers
 from app.llm_analysis import analyze_with_llm, ProviderDisabled, ProviderFailure
 from app.literature_workflow import run_literature_review
-from app.dataset_ingestion import DatasetValidationError, infer_csv_schema, infer_parquet_schema
+from app.dataset_ingestion import DatasetValidationError, infer_dataset_schema
 from app.dataset_analysis import analyze_dataset_file
 from app.manuscript_export import export_manuscript
 from app.workflow_api import router as workflow_router
@@ -390,11 +390,14 @@ async def upload_dataset(project_id: str, file: UploadFile = File(...)):
     if not file.filename:
         raise HTTPException(415, "A CSV or Parquet filename is required")
     extension = Path(file.filename).suffix.lower()
-    if extension not in {".csv", ".parquet"}:
-        raise HTTPException(415, "Only CSV and Parquet dataset uploads are accepted")
+    if extension not in {".csv", ".parquet", ".json", ".jsonl", ".xlsx"}:
+        raise HTTPException(415, "Supported dataset formats are CSV, Parquet, JSON, JSONL, and XLSX")
     allowed_types = {
         ".csv": {"text/csv", "application/csv", "application/vnd.ms-excel", "application/octet-stream"},
         ".parquet": {"application/vnd.apache.parquet", "application/octet-stream", "binary/octet-stream"},
+        ".json": {"application/json", "application/octet-stream"},
+        ".jsonl": {"application/x-ndjson", "application/jsonl", "application/json", "application/octet-stream"},
+        ".xlsx": {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream"},
     }
     if file.content_type not in allowed_types[extension]:
         raise HTTPException(415, "Unsupported dataset content type")
@@ -402,7 +405,7 @@ async def upload_dataset(project_id: str, file: UploadFile = File(...)):
     if len(content) > settings.max_upload_bytes:
         raise HTTPException(413, "Dataset exceeds configured upload limit")
     try:
-        column_schema = infer_parquet_schema(content) if extension == ".parquet" else infer_csv_schema(content)
+        column_schema = infer_dataset_schema(content, extension)
     except DatasetValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
 
