@@ -69,7 +69,7 @@ def make_split(path: str, schema: dict, *, seed: int, train_fraction: float, val
         raise ValueError("group_column is required for group splitting")
     if strategy == "temporal" and not time_column:
         raise ValueError("time_column is required for temporal splitting")
-    if strategy not in {"random", "group", "temporal"}:
+    if strategy not in {"random", "stratified", "group", "temporal"}:
         raise ValueError("Split strategy must be random, group, or temporal")
 
     if strategy == "temporal":
@@ -88,6 +88,30 @@ def make_split(path: str, schema: dict, *, seed: int, train_fraction: float, val
         train_end = max(1, int(len(ordered) * train_fraction))
         val_end = max(train_end + 1, int(len(ordered) * (train_fraction + validation_fraction)))
         assignments = {"train": ordered[:train_end], "validation": ordered[train_end:val_end], "test": ordered[val_end:]}
+    elif strategy == "stratified":
+        if not target_column:
+            raise ValueError("target_column is required for stratified splitting")
+        by_label: dict[str, list[int]] = {}
+        for index, row in enumerate(rows):
+            if row.get(target_column) is None or not str(row.get(target_column)).strip():
+                raise ValueError("Stratified split requires non-missing target labels")
+            by_label.setdefault(str(row.get(target_column)), []).append(index)
+        assignments = {"train": [], "validation": [], "test": []}
+        rng = random.Random(seed)
+        for label, indices in sorted(by_label.items()):
+            if len(indices) < 3:
+                raise ValueError(f"Class {label!r} has fewer than three rows; stratified three-way splitting is not possible")
+            rng.shuffle(indices)
+            train_end = max(1, int(len(indices) * train_fraction))
+            validation_count = max(1, int(len(indices) * validation_fraction))
+            if train_end + validation_count >= len(indices):
+                train_end = max(1, len(indices) - validation_count - 1)
+            val_end = train_end + validation_count
+            assignments["train"].extend(indices[:train_end])
+            assignments["validation"].extend(indices[train_end:val_end])
+            assignments["test"].extend(indices[val_end:])
+        for partition in assignments.values():
+            rng.shuffle(partition)
     elif strategy == "group":
         if any(row.get(group_column) is None or not str(row.get(group_column)).strip() for row in rows):
             raise ValueError("Group split cannot use missing group identifiers")
