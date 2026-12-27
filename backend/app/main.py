@@ -262,6 +262,9 @@ def create_experiment(project_id: str, request: Request, data: ExperimentCreate)
     dataset = store.get_dataset(project_id, data.dataset_id)
     if not dataset:
         raise HTTPException(404, "Dataset not found")
+    approved_plan = store.get_research_plan(project_id, data.research_plan_id, data.research_plan_version)
+    if not approved_plan or approved_plan["status"] != "approved":
+        raise HTTPException(409, "Experiment planning requires approval of the exact research protocol version")
     available = {column["name"] for column in dataset["schema"]["columns"]}
     dataset_gate = any(
         item["artifact_type"] == "dataset" and item["artifact_id"] == dataset["id"]
