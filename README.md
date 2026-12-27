@@ -86,6 +86,19 @@ Approvals are bound to the exact artifact version and content hash. Changing an 
 - Reproducibility records containing dataset/configuration hashes, random seed, Python/package versions, metrics, and warnings.
 - Confidence intervals and multiple-comparison controls for supported statistical tests.
 
+### Manuscript PDF previews
+
+The sample manuscript is available in two common academic layouts. Open the PDF to inspect the actual page layout, typography, columns, headings, tables, and references.
+
+| Style | Preview | Layout |
+|---|---|---|
+| IEEE conference | [Open IEEE PDF](docs/examples/ieee_researchos-manuscript-v1.pdf) | Two-column conference format |
+| APA 7 | [Open APA 7 PDF](docs/examples/apa7_researchos-manuscript-v1.pdf) | APA-style manuscript layout |
+
+These are generated ResearchOS demonstration artifacts for the same sample study, **“Physicochemical Predictors of White Wine Quality.”** They are formatting demonstrations, not publication-ready scientific papers. The sample itself contains preliminary baseline results, metadata-only literature records, and researcher-review placeholders. Check the manuscript's limitations and review-status sections before interpreting it.
+
+[Example artifact directory](docs/examples/README.md)
+
 ### Manuscripts and publication exports
 - Revisioned manuscript documents with optimistic concurrency protection.
 - Manuscript synthesis candidates based on saved protocol, literature records, linked evidence, and completed experiment runs.
