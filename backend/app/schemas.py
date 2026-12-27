@@ -175,7 +175,7 @@ class ProjectMemberResponse(BaseModel):
 
 class LiteratureReviewRequest(BaseModel):
     query: str = Field(min_length=3, max_length=300)
-    provider: Literal["crossref", "openalex"] = "crossref"
+    provider: Literal["crossref", "openalex", "arxiv", "europe_pmc"] = "crossref"
     page: int = Field(default=1, ge=1, le=100)
     per_page: int = Field(default=20, ge=1, le=20)
 
@@ -184,7 +184,7 @@ class LiteratureReviewResponse(BaseModel):
     id: str
     project_id: str
     query: str
-    provider: Literal["crossref", "openalex"]
+    provider: Literal["crossref", "openalex", "arxiv", "europe_pmc"]
     status: Literal["candidate_unreviewed"]
     summary: dict
     candidates: list[dict]
@@ -314,7 +314,7 @@ class ResearchWorkflowCreate(BaseModel):
     plan_id: str = Field(min_length=1, max_length=100)
     plan_version: int = Field(ge=1)
     query: str = Field(default="", max_length=300)
-    provider: Literal["crossref", "openalex"] = "crossref"
+    provider: Literal["crossref", "openalex", "arxiv", "europe_pmc"] = "crossref"
 
 
 class ResearchWorkflowDecision(BaseModel):
