@@ -58,8 +58,9 @@ Docker Compose starts the React web app, API, PostgreSQL, and Redis services. Th
 # Docker
 docker compose up --build
 
-# Podman (requires a Compose provider, such as podman-compose)
-podman compose up --build
+# Podman (requires a running Podman machine and a Compose provider)
+podman machine start
+podman compose -f podman-compose.yml up --build
 ```
 
 Web app: http://localhost:5173

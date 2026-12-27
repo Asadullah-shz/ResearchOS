@@ -19,7 +19,6 @@ from app.manuscript_export import export_manuscript
 import hashlib
 
 app = FastAPI(title=settings.app_name, version="0.3.0", description="ResearchOS research workspace API")
-app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False, allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"], allow_headers=["*"])
 
 app.on_event("startup")(store.init_db)
 
@@ -469,6 +468,7 @@ def link_claim_to_evidence(project_id: str, claim_id: str, data: EvidenceLinkCre
         if "UNIQUE constraint failed" in str(exc): raise HTTPException(409, "This claim already has this evidence link") from exc
         raise
 
+
 @app.get(f"{settings.api_prefix}/projects/{{project_id}}/claims/{{claim_id}}/evidence")
 def get_claim_evidence(project_id: str, claim_id: str):
     if not store.get_project(project_id): raise HTTPException(404, "Project not found")
@@ -496,3 +496,17 @@ def list_document_analysis(project_id: str, document_id: str):
     if not store.get_project(project_id): raise HTTPException(404, "Project not found")
     if not store.get_document(project_id, document_id): raise HTTPException(404, "Document not found")
     return store.list_analysis_runs(project_id, document_id)
+
+
+app = CORSMiddleware(
+    app=app,
+    allow_origins=settings.cors_origins,
+    allow_origin_regex=(
+        r"^https?://(?:localhost|127\.0\.0\.1)(?::\d+)?$"
+        if settings.environment.strip().lower() in {"development", "test"}
+        else None
+    ),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["*"],
+)

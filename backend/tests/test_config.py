@@ -3,6 +3,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.config import Settings
+from app.main import app as cors_app
 
 
 def production_settings(**overrides):
@@ -64,3 +65,15 @@ def test_development_allows_sqlite_and_local_cors():
         cors_origins=["*"],
     )
     assert settings.database_url.startswith("sqlite:")
+
+
+def test_development_cors_defaults_include_vite_fallback_port():
+    settings = Settings(environment="development")
+    assert "http://localhost:5174" in settings.cors_origins
+    assert "http://127.0.0.1:5174" in settings.cors_origins
+
+
+def test_cors_allows_any_localhost_port_without_allowing_external_origins():
+    assert cors_app.is_allowed_origin("http://localhost:5199")
+    assert cors_app.is_allowed_origin("http://127.0.0.1:5199")
+    assert not cors_app.is_allowed_origin("https://example.com")
