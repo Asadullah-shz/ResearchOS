@@ -649,12 +649,28 @@ def validate_manuscript_integrity(project_id: str, manuscript_id: str):
         for section in manuscript["sections"]
         if section.get("body", "").strip() and not section.get("citations")
     ]
+    claim_reviews = []
+    for claim in store.list_evidence_claims(project_id):
+        summary = store.claim_evidence_summary(project_id, claim["id"])
+        links = store.list_claim_evidence(project_id, claim["id"])
+        claim_reviews.append({
+            "claim_id": claim["id"], "claim_text": claim["claim_text"],
+            "status": summary.get("status"), "evidence_count": summary.get("evidence_count", 0),
+            "supporting_count": summary.get("supporting_count", 0),
+            "contradicting_count": summary.get("contradicting_count", 0),
+            "source_passages": [{"chunk_id": link["chunk_id"], "filename": link["filename"], "page_number": link["page_number"], "relation": link["relation"], "assessment": link["assessment"]} for link in links],
+        })
+    unsupported_claims = [item["claim_id"] for item in claim_reviews if item["evidence_count"] == 0]
+    contradictory_claims = [item["claim_id"] for item in claim_reviews if item["contradicting_count"] > 0]
     return {
         "manuscript_id": manuscript_id,
         "version": manuscript["version"],
         "valid": not unknown_ids,
         "unknown_citation_ids": unknown_ids,
         "uncited_content_sections": uncited_sections,
+        "claim_evidence_review": claim_reviews,
+        "unsupported_claim_ids": unsupported_claims,
+        "contradictory_claim_ids": contradictory_claims,
         "warnings": [
             "Citation existence checks do not verify that a source supports the associated text.",
             "Uncited sections are flagged for researcher review; they are not automatically considered incorrect.",
