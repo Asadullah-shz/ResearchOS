@@ -155,6 +155,23 @@ ResearchOS is not complete merely because agents can write text. A release is ac
 9. Manuscript exports pass structural and citation checks.
 10. Backend, frontend, integration, security and recovery checks pass in CI.
 
+## Implementation progress (2026-12-27)
+
+### R0 — Dataset foundation
+- CSV and native Parquet upload, validation, schema inference and descriptive EDA are implemented.
+- Parquet schema inspection and EDA iterate in bounded record batches.
+- CI initially exposed an incorrect test expectation (analysis creation returns HTTP 201); the assertion was corrected and a fresh CI run was queued. Do not treat the Parquet milestone as green until that run completes.
+
+### R1 — Research planning and milestone approvals
+- Added versioned research protocol records with canonical JSON SHA-256 content digests.
+- Added protocol revision endpoint; a new revision is blocked while the current version awaits approval.
+- Added milestone approval requests bound to protocol ID, version and content digest.
+- Only the project owner can record an approval decision; editors cannot approve.
+- Duplicate pending requests for the same protocol version are rejected.
+- Added Planning workspace in the React frontend and Alembic revision `0002_research_planning`.
+- Current approval implementation is intentionally limited to `research_plan` artifacts. Dataset, analysis, experiment and manuscript approval adapters remain future work.
+- R1 still requires CI confirmation and broader permission, migration, concurrency and stale-artifact tests before acceptance.
+
 ## Current baseline
 
 The existing MVP already provides authentication/project membership, Crossref/OpenAlex literature discovery, PDF text extraction and page-aware chunks, lexical evidence retrieval, candidate claim/evidence links, basic CSV descriptive EDA, and revisioned DOCX/LaTeX/PDF manuscript export. These foundations are retained. They do not yet constitute a durable autonomous research lifecycle.
