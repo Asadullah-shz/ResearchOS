@@ -1,6 +1,6 @@
 import pytest
 
-from app.dataset_ingestion import DatasetValidationError, infer_csv_schema
+from app.dataset_ingestion import DatasetValidationError, infer_csv_schema, infer_parquet_schema
 
 
 def test_csv_schema_inference_and_missing_values():
