@@ -31,9 +31,17 @@ def _run_statistical(config: dict, rows: list[dict]) -> dict:
     from scipy import stats
 
     method = config["experiment_type"]
-    alpha = float(config.get("parameters", {}).get("alpha", 0.05))
-    if not 0.0001 <= alpha <= 0.2:
+    parameters = config.get("parameters", {})
+    requested_alpha = float(parameters.get("alpha", 0.05))
+    comparison_count = int(parameters.get("comparison_count", 1))
+    correction = parameters.get("correction", "none")
+    if not 0.0001 <= requested_alpha <= 0.2:
         raise ValueError("alpha must be between 0.0001 and 0.2")
+    if not 1 <= comparison_count <= 1000:
+        raise ValueError("comparison_count must be between 1 and 1,000")
+    if correction not in {"none", "bonferroni"}:
+        raise ValueError("correction must be none or bonferroni")
+    alpha = requested_alpha / comparison_count if correction == "bonferroni" else requested_alpha
 
     if method in {"independent_t_test", "mann_whitney_u"}:
         outcome, group = config.get("outcome_column"), config.get("group_column")
@@ -51,9 +59,17 @@ def _run_statistical(config: dict, rows: list[dict]) -> dict:
             effect = (sum(groups[0]) / len(groups[0]) - sum(groups[1]) / len(groups[1]))
             variance = (((len(groups[0])-1)*stats.tvar(groups[0])) + ((len(groups[1])-1)*stats.tvar(groups[1]))) / (len(groups[0])+len(groups[1])-2)
             cohens_d = effect / math.sqrt(variance) if variance > 0 else None
+            var_a, var_b = stats.tvar(groups[0]), stats.tvar(groups[1])
+            term_a, term_b = var_a / len(groups[0]), var_b / len(groups[1])
+            standard_error = math.sqrt(term_a + term_b)
+            degrees = (term_a + term_b) ** 2 / ((term_a ** 2 / (len(groups[0])-1)) + (term_b ** 2 / (len(groups[1])-1)))
+            critical = float(stats.t.ppf(1 - alpha / 2, degrees))
+            confidence_interval = [effect - critical * standard_error, effect + critical * standard_error]
             name = "Welch independent-samples t-test"
             statistic, pvalue = float(test.statistic), float(test.pvalue)
-            details = {"mean_difference": effect, "cohens_d": cohens_d}
+            details = {"mean_difference": effect, "cohens_d": cohens_d,
+                       "confidence_interval": confidence_interval, "confidence_level": 1 - alpha,
+                       "welch_degrees_of_freedom": degrees}
         else:
             test = stats.mannwhitneyu(groups[0], groups[1], alternative="two-sided")
             statistic, pvalue = float(test.statistic), float(test.pvalue)
@@ -61,7 +77,8 @@ def _run_statistical(config: dict, rows: list[dict]) -> dict:
             details = {"rank_biserial_correlation": 1 - (2 * statistic) / (len(groups[0]) * len(groups[1]))}
         return {"method": method, "test_name": name, "groups": labels,
                 "sample_sizes": [len(values) for values in groups], "statistic": statistic,
-                "p_value": pvalue, "alpha": alpha, "reject_null": pvalue < alpha,
+                "p_value": pvalue, "requested_alpha": requested_alpha, "effective_alpha": alpha,
+                "correction": correction, "comparison_count": comparison_count, "reject_null": pvalue < alpha,
                 "effect": details, "interpretation": "Statistical significance is not proof of causation or practical importance."}
 
     if method == "paired_t_test":
@@ -76,12 +93,19 @@ def _run_statistical(config: dict, rows: list[dict]) -> dict:
         test = stats.ttest_rel(left, right)
         differences = [a-b for a,b in pairs]
         sd = stats.tstd(differences)
-        effect = stats.tmean(differences) / sd if sd else None
+        mean_difference = float(stats.tmean(differences))
+        effect = mean_difference / sd if sd else None
+        standard_error = float(sd / math.sqrt(len(differences))) if sd else 0.0
+        critical = float(stats.t.ppf(1 - alpha / 2, len(differences) - 1))
         pvalue = float(test.pvalue)
         return {"method": method, "test_name": "Paired-samples t-test", "n_pairs": len(pairs),
-                "statistic": float(test.statistic), "p_value": pvalue, "alpha": alpha,
-                "reject_null": pvalue < alpha, "mean_paired_difference": stats.tmean(differences),
-                "cohens_dz": effect, "interpretation": "Paired association is not proof of causation."}
+                "statistic": float(test.statistic), "p_value": pvalue,
+                "requested_alpha": requested_alpha, "effective_alpha": alpha,
+                "correction": correction, "comparison_count": comparison_count,
+                "reject_null": pvalue < alpha, "mean_paired_difference": mean_difference,
+                "confidence_interval": [mean_difference - critical * standard_error, mean_difference + critical * standard_error],
+                "confidence_level": 1 - alpha, "cohens_dz": effect,
+                "interpretation": "Paired association is not proof of causation."}
 
     if method in {"pearson_correlation", "spearman_correlation"}:
         first, second = config.get("first_column"), config.get("second_column")
