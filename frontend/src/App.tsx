@@ -618,6 +618,23 @@ export default function App() {
     finally { setBusy(false); }
   }
 
+  async function synthesizeManuscript() {
+    if (!projectId || !researchPlan || researchPlan.status !== "approved") return;
+    setBusy(true); setError("");
+    try {
+      const result = await api<{ manuscript: Manuscript; findings_approval: Approval; warnings: string[] }>(
+        "/projects/" + projectId + "/manuscripts/synthesize", token,
+        { method: "POST", body: JSON.stringify({ research_plan_id: researchPlan.id, research_plan_version: researchPlan.version }) },
+      );
+      setManuscript(result.manuscript);
+      setManuscriptTitle(result.manuscript.title);
+      setApprovals((items) => [result.findings_approval, ...items]);
+      setNotice("Candidate manuscript synthesized. Review the G5 findings approval and every generated section.");
+      setError(result.warnings.join(" "));
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not synthesize manuscript"); }
+    finally { setBusy(false); }
+  }
+
   async function saveManuscript(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError("");
     const sections = [{ heading, body, order: 0, citations: selectedCitationIds }];
@@ -856,7 +873,7 @@ export default function App() {
           </section>
         </div>}
 
-        {tab === "Manuscripts" && projectId && <section className="panel narrow-panel"><p className="eyebrow">PUBLICATION WORKSPACE</p><h2>Revisioned manuscript</h2><p className="muted">Draft a section, preserve revisions, and export your document.</p><form className="stack-form" onSubmit={saveManuscript}><label>Manuscript title<input value={manuscriptTitle} onChange={(event) => setManuscriptTitle(event.target.value)} required /></label><label>Section heading<input value={heading} onChange={(event) => setHeading(event.target.value)} required /></label><label>Section content<textarea value={body} onChange={(event) => setBody(event.target.value)} rows={10} placeholder="Write your research section…" /></label><button className="primary" disabled={busy}>{manuscript ? "Save revision " + (manuscript.version + 1) : "Create manuscript"}</button></form>
+        {tab === "Manuscripts" && projectId && <section className="panel narrow-panel"><p className="eyebrow">PUBLICATION WORKSPACE</p><h2>Revisioned manuscript</h2><p className="muted">Generate an evidence-grounded candidate from an approved protocol and completed experiments, then review and revise it.</p><div className="info-note">R6 synthesis requires an approved protocol. It records machine results and source IDs without inventing interpretations or treating metadata as verified evidence.</div><button className="secondary" onClick={synthesizeManuscript} disabled={busy || researchPlan?.status !== "approved"}>Generate candidate manuscript (R6)</button><form className="stack-form" onSubmit={saveManuscript}><label>Manuscript title<input value={manuscriptTitle} onChange={(event) => setManuscriptTitle(event.target.value)} required /></label><label>Section heading<input value={heading} onChange={(event) => setHeading(event.target.value)} required /></label><label>Section content<textarea value={body} onChange={(event) => setBody(event.target.value)} rows={10} placeholder="Write your research section…" /></label><button className="primary" disabled={busy}>{manuscript ? "Save revision " + (manuscript.version + 1) : "Create manuscript"}</button></form>
           <div className="citation-picker"><h3>Link project papers to this section</h3><p className="tiny muted">Select saved papers to include in the section bibliography.</p>
             {savedPapers.length ? savedPapers.map((paper) => <label className="citation-option" key={paper.id}><input type="checkbox" checked={selectedCitationIds.includes(paper.id)} onChange={(event) => setSelectedCitationIds((current) => event.target.checked ? [...current, paper.id] : current.filter((id) => id !== paper.id))} /><span><strong>{paper.title}</strong><small>{paper.authors.join(", ")} · {paper.year || "Year n/a"}</small></span></label>) : <p className="tiny muted">No saved papers yet. Search and save papers in the Literature tab.</p>}
           </div>
