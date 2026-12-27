@@ -59,6 +59,9 @@ The following results were recorded in a ResearchOS end-to-end test using the **
 
 **How to interpret these results:** the Random Forest metrics represent a baseline evaluation. The correlation describes an association; it does not establish that alcohol content causes a change in wine quality.
 
+## A Manuscript integrity Results
+
+![ResearchOS white wine Manuscript Integrity results](docs/assets/researchos-manuscript-integrity.svg)
 ## A generated research paper
 
 A sample IEEE-style manuscript produced from the White Wine Quality research workflow:
