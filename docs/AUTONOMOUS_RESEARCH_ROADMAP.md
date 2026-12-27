@@ -4,12 +4,14 @@
 
 ResearchOS is a discipline-agnostic, evidence-grounded research environment. A researcher supplies a question and available materials; the system plans and performs bounded research tasks, requests approval at consequential milestones, and prepares a reproducible manuscript and submission package. It must never invent sources, observations, analyses, results, or scientific novelty.
 
-## Operating mode
+## Operating mode — fully autonomous
 
-- **Autonomy:** high. Agents may plan and execute reversible, low-risk tasks without asking at every step.
-- **Approval:** milestone gates. A workflow pauses when a decision changes research scope, methodology, dataset inclusion, experiment execution, interpretation, or publication readiness.
-- **Researcher authority:** the researcher owns the research question, approves the protocol, accepts/rejects evidence and interpretations, approves the manuscript, and performs the final external submission.
-- **Boundaries:** no autonomous journal submission, purchases, access-control changes, destructive data operations, or unbounded code execution.
+- **Autonomy:** fully autonomous by default. Given a topic, question, dataset, or research materials, ResearchOS independently selects a feasible direction, discovers literature, assesses candidate gaps, designs methods, acquires and validates data, runs bounded experiments, iterates, validates findings, writes the manuscript, and prepares the submission package.
+- **Researcher approval:** the only normal researcher approval gate is the completed final submission package. Intermediate G1–G6 approvals are removed from the default autonomous path; they remain available as optional supervised-mode controls, not as blockers in fully autonomous mode.
+- **Non-waivable authorizations:** ethics approval, consent, privacy/legal permissions, data and software licensing, institutional access, purchases, and other regulated/external authorizations remain mandatory. Autonomous mode cannot manufacture or bypass them.
+- **Stop conditions:** stop and report a blocked/inconclusive project when evidence is insufficient, integrity checks fail, novelty cannot be substantiated, the execution budget is exhausted, or a required external authorization is absent. Never fill gaps with invented sources, data, results, or conclusions.
+- **Researcher authority:** the researcher owns authorship and responsibility, reviews the completed package, and performs or explicitly authorizes the final external submission. ResearchOS does not silently submit.
+- **Execution boundaries:** all generated code runs only through an isolated, resource-bounded execution service. No unbounded shell, arbitrary network access, destructive data operations, or access-control changes.
 
 ## Target architecture
 
@@ -203,3 +205,15 @@ Podman Compose includes a separate worker service running `python -m app.workflo
 ### R6 structured result tables and evidence extraction fallback
 
 Completed experiment metrics are emitted as structured manuscript tables and rendered in DOCX, IEEE LaTeX and PDF exports. Tables retain the exact recorded split counts and metrics; the system does not invent missing values. Passage extraction retains pattern-specific categories and now provides a clearly marked general-candidate fallback for sufficiently long sentences when a PDF's terminology does not match the heuristics. All candidates remain unreviewed until a researcher assesses them.
+
+
+## Fully autonomous execution policy (2026-12-28)
+
+The runtime policy primitives live in `backend/app/autonomy_policy.py`. They define:
+- autonomous permission for reversible research tasks;
+- autonomous permission for resource-bounded experiment execution;
+- explicit external authorization for regulated, privacy-sensitive, licensed, or account-scoped activity;
+- explicit researcher approval for final external submission only;
+- fail-closed behavior for integrity blockers and exhausted execution budgets.
+
+The policy module is a foundation, not a complete end-to-end autonomous research engine. Existing API/workflow paths still contain milestone approval requirements and the current worker primarily executes literature discovery. P0–P8 are not complete until the corresponding services, UI, integrations, isolation controls, and end-to-end tests satisfy their acceptance criteria. The autonomous mode must not be advertised as operational until those integrations are implemented and verified.
