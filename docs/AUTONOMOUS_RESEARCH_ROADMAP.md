@@ -100,6 +100,14 @@ Any stage may enter `FAILED`, `CANCELLED`, or `NEEDS_RESEARCHER_INPUT`. Retryabl
 - Scope boundary: this increment checkpoints completed workflow stages around the existing LangGraph literature graph. It does **not** yet persist LangGraph internal node state, implement distributed queue fairness/heartbeats, or orchestrate dataset experiments and manuscript synthesis. Those remain work before the broader autonomy target is met.
 - Tests cover protocol gating, queued state, event persistence, checkpoint creation, owner approval, retry exhaustion, and cancellation. CI confirmation is required before accepting R2.
 
+### R3 — Literature screening (first implementation increment)
+- Durable literature-discovery results are materialized as project-scoped candidate records with provider identifiers, DOI, metadata, relevance score, and stable candidate keys.
+- Researchers can record include, exclude, or uncertain decisions with rationale; each decision is appended to the workflow audit history.
+- The literature milestone cannot be approved until all candidates have an include/exclude decision. Uncertain records remain blocked pending full-text inspection.
+- Candidate writes are idempotent across worker recovery because candidate identity is stable within a workflow.
+- Scope boundary: provider retrieval remains Crossref/OpenAlex metadata search; automatic full-text acquisition, retraction/correction screening, formal dual-review conflict resolution, and evidence extraction from full texts are not yet implemented.
+- Tests cover persisted candidate records, screening decisions, approval blocking, and checkpoint integrity. CI confirmation is required before accepting this increment.
+
 ### R1 — Research planning and milestone approvals
 - Add versioned research plans, objectives, hypotheses, methods and milestone records.
 - Add approval request/approve/reject/revise endpoints and UI.
