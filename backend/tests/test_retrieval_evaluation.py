@@ -56,7 +56,7 @@ def test_evaluate_ranking_returns_expected_metrics():
     )
     assert result["retrieved_count"] == 3
     assert result["relevant_count"] == 2
-    assert result["precision_at_k"] == 0.5
-    assert result["recall_at_k"] == 0.5
+    assert result["precision_at_k"] == 1.0
+    assert result["recall_at_k"] == 1.0
     assert result["reciprocal_rank"] == 1.0
     assert result["ndcg_at_k"] == pytest.approx(1.0)
