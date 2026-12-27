@@ -9,6 +9,7 @@ from app.dataset_quality import inspect_dataset, make_split
 from app.evidence_extraction import extract_evidence_candidates
 from app.literature_quality import assess_source_metadata
 from app.academic_search import search_arxiv, search_europe_pmc
+from app.experiment_engine import run_experiment
 
 client = TestClient(app)
 
@@ -196,3 +197,24 @@ def test_arxiv_and_europe_pmc_adapters_normalize_records():
     assert epmc[0].provider == "europe_pmc"
     assert epmc[0].source_url == "https://europepmc.org/articles/PMC123"
     assert len(epmc[0].authors) == 2
+
+
+
+def test_welch_experiment_records_confidence_interval_and_bonferroni(tmp_path):
+    path = tmp_path / "groups.csv"
+    path.write_text(
+        "group,outcome\nA,1\nA,2\nA,3\nA,4\nA,5\nB,5\nB,6\nB,7\nB,8\nB,9\n",
+        encoding="utf-8",
+    )
+    config = {
+        "experiment_type": "independent_t_test", "outcome_column": "outcome",
+        "group_column": "group", "parameters": {"alpha": 0.05, "comparison_count": 2, "correction": "bonferroni"},
+        "dataset_id": "dataset-1", "dataset_sha256": "a" * 64,
+        "config_sha256": "b" * 64, "seed": 42,
+    }
+    result, manifest = run_experiment(config, str(path))
+    assert result["test_name"] == "Welch independent-samples t-test"
+    assert result["effective_alpha"] == 0.025
+    assert result["correction"] == "bonferroni"
+    assert len(result["effect"]["confidence_interval"]) == 2
+    assert manifest["dataset_sha256"] == "a" * 64
