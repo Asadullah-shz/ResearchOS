@@ -8,6 +8,8 @@ from fastapi.responses import JSONResponse, FileResponse
 from app.config import settings
 from app.auth import AuthenticationError, create_access_token, decode_access_token, hash_password, verify_password
 from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse, LiteratureReviewRequest, LiteratureReviewResponse, DatasetResponse, DatasetAnalysisRequest, DatasetAnalysisResponse, ManuscriptCreate, ManuscriptUpdate, ManuscriptResponse, ManuscriptExportRequest
+from app.auth_rate_limit import AuthRateLimitExceeded, AuthRateLimitUnavailable, enforce_auth_rate_limit
+from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse
 from app import store
 from app.academic_search import ProviderError, search_papers
 from app.llm_analysis import analyze_with_llm, ProviderDisabled, ProviderFailure
@@ -70,6 +72,23 @@ def enforce_auth_rate_limit(action: str, request: Request, email: str) -> None:
 @app.post(f"{settings.api_prefix}/auth/register", response_model=UserResponse, status_code=201)
 def register(data: RegisterRequest, request: Request):
     enforce_auth_rate_limit("register", request, data.email)
+def _enforce_auth_rate_limit(request: Request, action: str) -> None:
+    client_ip = request.client.host if request.client else "unknown"
+    try:
+        enforce_auth_rate_limit(client_ip, action)
+    except AuthRateLimitExceeded as exc:
+        raise HTTPException(
+            429,
+            "Too many authentication attempts; try again later",
+            headers={"Retry-After": str(exc.retry_after)},
+        ) from exc
+    except AuthRateLimitUnavailable as exc:
+        raise HTTPException(503, "Authentication service is temporarily unavailable") from exc
+
+
+@app.post(f"{settings.api_prefix}/auth/register", response_model=UserResponse, status_code=201)
+def register(request: Request, data: RegisterRequest):
+    _enforce_auth_rate_limit(request, "register")
     if store.get_user_by_email(data.email):
         raise HTTPException(409, "An account with this email already exists")
     try:
@@ -87,6 +106,8 @@ _DUMMY_PASSWORD_HASH = hash_password("researchos-dummy-login-verification")
 @app.post(f"{settings.api_prefix}/auth/login", response_model=TokenResponse)
 def login(data: LoginRequest, request: Request):
     enforce_auth_rate_limit("login", request, data.email)
+def login(request: Request, data: LoginRequest):
+    _enforce_auth_rate_limit(request, "login")
     user = store.get_user_by_email(data.email)
     password_hash = user["password_hash"] if user else _DUMMY_PASSWORD_HASH
     password_valid = verify_password(data.password, password_hash)

@@ -50,12 +50,16 @@ Open http://localhost:8000/docs or check http://localhost:8000/health.
 
 When running the backend from `backend/`, copy the root `.env.example` to `backend/.env` for configuration. Never commit secrets, private PDFs, or research datasets.
 
-## Run with Docker
+## Run with Docker or Podman
 
 Docker Compose starts the React web app, API, PostgreSQL, and Redis services. The bundled database credentials are for local development only.
 
 ```bash
+# Docker
 docker compose up --build
+
+# Podman (requires a Compose provider, such as podman-compose)
+podman compose up --build
 ```
 
 Web app: http://localhost:5173

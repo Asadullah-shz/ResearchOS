@@ -227,6 +227,8 @@ def get_evidence_claim(project_id: str, claim_id: str) -> dict | None:
 def link_claim_evidence(project_id: str, claim_id: str, chunk_id: str, relation: str, assessment: str, rationale: str) -> dict:
     stamp, ident = now(), str(uuid4())
     with _lock, connect() as db:
+        claim = db.execute("SELECT id FROM evidence_claims WHERE id=? AND project_id=?", (claim_id, project_id)).fetchone()
+        if not claim: raise ValueError("Claim not found in this project")
         chunk = db.execute("SELECT id FROM document_chunks WHERE id=? AND project_id=?", (chunk_id, project_id)).fetchone()
         if not chunk: raise ValueError("Evidence chunk not found in this project")
         db.execute("INSERT INTO claim_evidence (id,claim_id,chunk_id,relation,assessment,rationale,created_at) VALUES (?,?,?,?,?,?,?)", (ident, claim_id, chunk_id, relation, assessment, rationale, stamp))

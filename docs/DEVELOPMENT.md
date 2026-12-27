@@ -307,3 +307,43 @@ Next: complete and verify SQLAlchemy/Alembic PostgreSQL persistence. The current
 
 - Added a direct action on each LangGraph discovery candidate to import its normalized provider metadata into the current project's paper library.
 - Imported candidate records can then be selected as manuscript citations. Duplicate DOI protection remains enforced by the backend.
+- Added Redis-backed fixed-window throttling for public registration and login endpoints: 5 registration attempts and 10 login attempts per client IP per 15-minute window.
+- Each attempt is counted with one atomic Redis Lua operation, so concurrent API workers share the same limit. Redis keys use a SHA-256 digest of the client IP and fixed action names; email addresses and raw IPs are not stored in keys.
+- Exceeded limits return HTTP 429 with a bounded `Retry-After` value. Redis errors fail closed with HTTP 503. Production settings now require a Redis URL; local development/test may omit Redis, while Docker Compose provisions a health-checked Redis service.
+- Added unit coverage for login/registration limits, key isolation, retry timing, unknown actions, missing production configuration, and Redis outage behavior. CI is the execution gate; this GitHub-only run did not execute pytest or Ruff locally.
+- Operational note: deployments behind a reverse proxy must configure trusted proxy handling at the ASGI/server boundary before relying on client IP-based quotas; the current limiter intentionally uses the direct ASGI peer address and does not trust arbitrary `X-Forwarded-For` headers.
+- Next: confirm the push-triggered Backend CI run passes `pytest -q` and `ruff check app tests`; then begin the SQLAlchemy/Alembic PostgreSQL persistence adapter and PostgreSQL integration tests.
+
+- CI sequencing note — 2026-12-23: the first test-only push was collected before the Redis dependency commit reached the branch, so that intermediate run failed import collection with `ModuleNotFoundError: redis`. The dependency is now declared in `backend/pyproject.toml`; subsequent branch runs include it. The final branch-head run remains the acceptance gate.
+
+
+## Redis rate-limit TTL recovery — 2026-12-24
+
+- Hardened the atomic Redis Lua limiter so an existing counter key with a missing/invalid expiry is repaired inside the same script before returning its retry window. This prevents a malformed or legacy persistent counter from locking a client IP out indefinitely while retaining atomic increments and fail-closed Redis errors.
+- Added regression coverage for a pre-existing counter with no TTL and retained the login/register threshold, hashed-key isolation, and Redis outage tests.
+- Commits on the existing `Development` branch: `747ae81` (implementation) and `78608f1` (regression test).
+- Verification: this GitHub connector run did not execute pytest or Ruff locally. The test is added but must be confirmed by the push-triggered Backend CI; do not treat it as passed until that run completes.
+- Exact next task: implement the SQLAlchemy 2/PostgreSQL persistence adapter and Alembic migration against the existing SQLite store contract, then add PostgreSQL 16 integration coverage for schema upgrade/downgrade, uniqueness, foreign keys, and project/user isolation. Keep SQLite tests working. Do not copy or merge the unmerged draft PR #3; implement and verify directly on `Development`.
+
+
+## Redis TTL regression test repair — 2026-12-25
+
+- Re-read the current `Development` branch and its latest CI run before editing. The branch-head workflow run `51608840038` failed after 61 tests passed because the in-memory `FakeRedis` test double incremented its counter but did not emulate the Lua script's `EXPIRE` call for a pre-existing key without TTL. The production Lua script already performs the TTL repair; the failure was in the test double, not the Redis implementation.
+- Updated `FakeRedis.eval` to mirror the script's missing-TTL repair semantics, so the regression test now verifies the intended behavior without changing production code.
+- Verification: the preceding CI run on `df310829` failed with 1 test failure / 61 passed; this new commit triggers a fresh Backend CI run. No local test execution was available through the GitHub connector. Do not mark the gate green until the new run completes both pytest and Ruff.
+- Next exact task: once CI is green, implement PostgreSQL persistence using SQLAlchemy 2 and Alembic on this same `Development` branch, with PostgreSQL 16 integration tests for migration upgrade/downgrade and project/user isolation. The currently tracked `backend/app/store.py` is SQLite-only; production settings validation is not a PostgreSQL adapter.
+
+
+### Follow-up correction — 2026-12-25
+
+A closer read of the failed assertion showed the test's seeded Redis key used a literal placeholder digest rather than the SHA-256-derived digest used by enforce_auth_rate_limit("192.0.2.10", ...). The fake Redis behavior was already correct; the test inspected a different key from the one the implementation incremented. Corrected the fixture to derive the exact digest with SHA-256. The prior note attributing the failure to missing FakeRedis Lua emulation was inaccurate; this correction supersedes that diagnosis. Commit 54a5a1e only clarified the existing fake behavior and did not resolve the failing assertion. The latest commit triggers a new CI run; verify pytest and Ruff before considering the regression closed.
+
+
+## Cross-project evidence-link defense in depth — 2026-12-26
+
+- Re-read repository metadata, `Development` branch head, open PRs, task documentation, and Actions before editing. Repository remains private with admin/push access; default branch is `main`; the required `Development` branch exists. Open PR #3 remains open and unmerged.
+- Verified the prior Redis TTL regression correction: Backend CI run [51800954434](https://github.com/Asadullah-shz/ResearchOS/actions/runs/51800954434) completed successfully on `e1c2ca74`. Its job ran `pytest -q` and `ruff check app tests`; both steps succeeded. Run [51800948684](https://github.com/Asadullah-shz/ResearchOS/actions/runs/51800948684) also passed on `24a12b07`.
+- Added a store-layer ownership check before creating claim/evidence links. The API already checked claim ownership and the store checked chunk ownership; the store now independently verifies both records belong to the supplied project, preventing misuse by future internal callers that bypass the route layer.
+- Added a regression test that calls the store directly with a foreign-project claim and a local-project chunk, expecting a scoped `ValueError`. Existing API-level cross-project chunk coverage remains intact.
+- Verification for these new commits: GitHub push-triggered Backend CI is required; no local pytest/Ruff execution was available in this connector session. Do not claim the new regression test passes until the run for the latest branch head completes both checks.
+- Exact next implementation task: design and implement a real SQLAlchemy 2/PostgreSQL persistence adapter plus Alembic baseline migration without breaking the current SQLite development contract. First map all `store.py` callsites and SQL dialect assumptions, then add PostgreSQL 16 migration/CRUD/isolation integration tests and wire a health-checked PostgreSQL service into a dedicated CI integration job. Production config currently rejects SQLite but the runtime store is still SQLite-only; do not describe production persistence as available until the adapter and integration tests are complete.
