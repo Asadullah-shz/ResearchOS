@@ -137,3 +137,10 @@ User-selected operating mode: **fully autonomous**. The researcher supplies a to
 - Keep final external submission researcher-controlled.
 - Never bypass external ethics/legal/privacy/licensing authorization.
 - Never fabricate novelty, evidence, data, experiments, results or citations.
+
+
+### P0 orchestration contract increment (2026-12-28)
+- Added `backend/app/autonomous_orchestrator.py`: typed P0–P8 stage contracts, ordered progression, required-artifact checks, blocked/resume handling, and final-submission-only approval state.
+- Added `backend/tests/test_autonomous_orchestrator.py`: covers all-stage progression without intermediate approval, missing artifacts, out-of-order execution, blockers/resume, and final approval.
+- This is a tested-by-design orchestration contract, not yet wired to the durable database worker or API. P0 remains **partial** until run persistence, worker dispatch, stage adapters, budget enforcement, cancellation/recovery and UI integration are connected.
+- Latest GitHub Actions run for commit `869710f` is pending: https://github.com/Asadullah-shz/ResearchOS/actions/runs/52170620562. Do not report tests as passed until the run completes successfully.
