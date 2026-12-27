@@ -76,3 +76,11 @@ Do not increase the percentage for scaffolding alone. Re-score only when accepta
 - External papers, PDFs, datasets, and model outputs are untrusted input.
 - Researcher approval is mandatory for scientific interpretations, screening decisions, generated synthesis, code execution, and final manuscripts.
 - Do not claim 100% until every PRD acceptance criterion has implementation evidence and passing automated/manual verification.
+
+
+## R6–R8 implementation update (2026-12-27)
+
+- R6: synthesis incorporates project claims and researcher-entered evidence relations; mixed/contradictory evidence is flagged with evidence chunk IDs.
+- R7: G5-gated publication ZIP export includes manuscript formats, BibTeX, source register, integrity report, checklist and SHA-256 manifest; it requests G6 approval and never submits externally.
+- R8: Podman Containerfiles/Compose, non-root application containers, database/Redis readiness checks and Podman CI builds added.
+- Remaining acceptance gaps: semantic vector retrieval, rich citation templates, figure/table authoring, journal-specific reporting validation, sandbox isolation, object storage, backup/restore drills, monitoring, threat-model validation, load tests, browser E2E and accessibility.

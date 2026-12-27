@@ -24,3 +24,7 @@ ResearchOS-Test-Materials/
 ResearchOS-Test-Materials/datasets/swe_bench_test_manifest.json
 ResearchOS-Test-Materials/datasets/swe_bench_test.csv
 prepare_swebench_csv.py
+
+# Local backup artifacts
+backups/
+*.dump

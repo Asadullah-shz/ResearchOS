@@ -7,7 +7,7 @@ COPY app ./app
 COPY migrations ./migrations
 COPY alembic.ini ./alembic.ini
 RUN pip install .
-RUN mkdir -p /app/storage && chown -R 10001:10001 /app
+RUN mkdir -p /app/storage /data/storage && chown -R 10001:10001 /app /data
 USER 10001:10001
 EXPOSE 8000
 CMD ["sh", "-c", "alembic -c alembic.ini upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
