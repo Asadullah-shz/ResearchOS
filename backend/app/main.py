@@ -9,11 +9,9 @@ from app.config import settings
 from app.auth import AuthenticationError, create_access_token, decode_access_token, hash_password, verify_password
 from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse, LiteratureReviewRequest, LiteratureReviewResponse, DatasetResponse, DatasetAnalysisRequest, DatasetAnalysisResponse, ManuscriptCreate, ManuscriptUpdate, ManuscriptResponse, ManuscriptExportRequest
 from app.auth_rate_limit import AuthRateLimitExceeded, AuthRateLimitUnavailable, enforce_auth_rate_limit
-from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse
 from app import store
 from app.academic_search import ProviderError, search_papers
 from app.llm_analysis import analyze_with_llm, ProviderDisabled, ProviderFailure
-from app.rate_limit import RateLimitExceeded, RateLimiterUnavailable, check_rate_limit
 from app.literature_workflow import run_literature_review
 from app.dataset_ingestion import DatasetValidationError, infer_csv_schema
 from app.dataset_analysis import analyze_dataset_file
@@ -53,25 +51,6 @@ async def authenticate_and_authorize(request: Request, call_next):
 
 
 
-def enforce_auth_rate_limit(action: str, request: Request, email: str) -> None:
-    client_ip = request.client.host if request.client else "unknown"
-    try:
-        if action == "login":
-            check_rate_limit("login-ip", client_ip, limit=20, window_seconds=900)
-            check_rate_limit("login-account", email, limit=5, window_seconds=900)
-        else:
-            check_rate_limit("register-ip", client_ip, limit=10, window_seconds=900)
-            check_rate_limit("register-account", email, limit=3, window_seconds=900)
-    except RateLimitExceeded as exc:
-        raise HTTPException(429, "Too many authentication attempts; try again later", headers={"Retry-After": "900"}) from exc
-    except RateLimiterUnavailable as exc:
-        # Fail closed: authentication must not silently lose its abuse controls.
-        raise HTTPException(503, "Authentication temporarily unavailable") from exc
-
-
-@app.post(f"{settings.api_prefix}/auth/register", response_model=UserResponse, status_code=201)
-def register(data: RegisterRequest, request: Request):
-    enforce_auth_rate_limit("register", request, data.email)
 def _enforce_auth_rate_limit(request: Request, action: str) -> None:
     client_ip = request.client.host if request.client else "unknown"
     try:
@@ -103,9 +82,6 @@ def register(request: Request, data: RegisterRequest):
 _DUMMY_PASSWORD_HASH = hash_password("researchos-dummy-login-verification")
 
 
-@app.post(f"{settings.api_prefix}/auth/login", response_model=TokenResponse)
-def login(data: LoginRequest, request: Request):
-    enforce_auth_rate_limit("login", request, data.email)
 def login(request: Request, data: LoginRequest):
     _enforce_auth_rate_limit(request, "login")
     user = store.get_user_by_email(data.email)
