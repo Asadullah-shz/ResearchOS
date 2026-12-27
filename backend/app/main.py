@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse
 from app.config import settings
 from app.auth import AuthenticationError, create_access_token, decode_access_token, hash_password, verify_password
-from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse, LiteratureReviewRequest, LiteratureReviewResponse, DatasetResponse, DatasetAnalysisRequest, DatasetAnalysisResponse, ManuscriptCreate, ManuscriptUpdate, ManuscriptResponse, ManuscriptExportRequest, ResearchPlanCreate, ResearchPlanResponse, ApprovalRequestCreate, ApprovalDecision, ApprovalResponse
+from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse, LiteratureReviewRequest, LiteratureReviewResponse, DatasetResponse, DatasetAnalysisRequest, DatasetAnalysisResponse, ManuscriptCreate, ManuscriptUpdate, ManuscriptResponse, ManuscriptExportRequest, ResearchPlanCreate, ResearchPlanResponse, ApprovalRequestCreate, ApprovalDecision, ApprovalResponse, LiteratureSourceQualityRequest, DatasetValidationRequest, DatasetSplitRequest, ExperimentCreate, ExperimentResponse, ExperimentRunResponse
 from app.auth_rate_limit import AuthRateLimitExceeded, AuthRateLimitUnavailable, enforce_auth_rate_limit
 from app import store
 from app.academic_search import ProviderError, search_papers
@@ -16,6 +16,10 @@ from app.llm_analysis import analyze_with_llm, ProviderDisabled, ProviderFailure
 from app.literature_workflow import run_literature_review
 from app.dataset_ingestion import DatasetValidationError, infer_dataset_schema
 from app.dataset_analysis import analyze_dataset_file
+from app.dataset_quality import inspect_dataset, make_split
+from app.experiment_engine import run_experiment
+from app.literature_quality import assess_source_metadata
+from app.evidence_extraction import extract_evidence_candidates
 from app.manuscript_export import export_manuscript
 from app.workflow_api import router as workflow_router
 import hashlib
