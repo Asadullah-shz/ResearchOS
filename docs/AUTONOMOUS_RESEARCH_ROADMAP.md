@@ -138,7 +138,8 @@ Any stage may enter `FAILED`, `CANCELLED`, or `NEEDS_RESEARCHER_INPUT`. Retryabl
 - Format-specific validation enforces non-empty unique columns, consistent JSON object columns, row/column bounds, and conservative type inference.
 - XLSX is parsed in read-only/data-only mode; Parquet remains batch-oriented. JSON/JSONL inputs are bounded by the upload and row limits.
 - Added integration coverage for JSON, JSONL, and XLSX upload-to-EDA paths.
-- Scope boundary: immutable dataset version lineage, license/source data cards, schema-drift checks, leakage diagnostics, and dataset split validation remain to be implemented.
+- Added immutable dataset version lineage grouped by project and filename, parent-version links, and optional source URL/license metadata with uploader/hash provenance.
+- Scope boundary: schema-drift checks, leakage diagnostics, dataset split validation, and richer data cards remain to be implemented.
 
 ### R5 — Methodology and reproducible analysis
 - Support quantitative, qualitative, mixed-method, observational, experimental, computational and review protocols.
