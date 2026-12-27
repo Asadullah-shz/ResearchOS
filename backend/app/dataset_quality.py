@@ -55,11 +55,12 @@ def make_split(path: str, schema: dict, *, seed: int, train_fraction: float, val
     rows = list(_iter_rows(__import__("pathlib").Path(path), max_rows))
     if len(rows) < 3:
         raise ValueError("At least three rows are required for train/validation/test splitting")
-    columns = {column["name"] for column in schema["columns"]}
+    column_names = [column["name"] for column in schema["columns"]]
+    columns = set(column_names)
     for name in (group_column, time_column, target_column):
         if name and name not in columns:
             raise ValueError(f"Unknown dataset column: {name}")
-    features = feature_columns or [name for name in columns if name != target_column]
+    features = feature_columns or [name for name in column_names if name != target_column]
     unknown = set(features) - columns
     if unknown:
         raise ValueError(f"Unknown feature columns: {', '.join(sorted(unknown))}")
@@ -74,7 +75,13 @@ def make_split(path: str, schema: dict, *, seed: int, train_fraction: float, val
 
     if strategy == "temporal":
         try:
-            ordered = sorted(range(len(rows)), key=lambda i: str(rows[i].get(time_column)))
+            def time_key(index):
+                value = rows[index].get(time_column)
+                try:
+                    return (0, float(value))
+                except (TypeError, ValueError):
+                    return (1, str(value))
+            ordered = sorted(range(len(rows)), key=time_key)
         except Exception as exc:
             raise ValueError("Unable to sort rows by the selected time column") from exc
         train_end = max(1, int(len(ordered) * train_fraction))
@@ -85,11 +92,17 @@ def make_split(path: str, schema: dict, *, seed: int, train_fraction: float, val
         for index, row in enumerate(rows):
             groups.setdefault(str(row.get(group_column)), []).append(index)
         group_keys = list(groups)
+        if len(group_keys) < 3:
+            raise ValueError("Group splitting requires at least three distinct groups")
         random.Random(seed).shuffle(group_keys)
         assignments = {"train": [], "validation": [], "test": []}
-        targets = {"train": train_fraction * len(rows), "validation": validation_fraction * len(rows)}
+        targets = {"train": train_fraction * len(rows), "validation": validation_fraction * len(rows), "test": test_fraction * len(rows)}
         for key in group_keys:
-            bucket = "train" if len(assignments["train"]) < targets["train"] else "validation" if len(assignments["validation"]) < targets["validation"] else "test"
+            empty = [name for name in ("train", "validation", "test") if not assignments[name]]
+            if empty:
+                bucket = empty[0]
+            else:
+                bucket = min(("train", "validation", "test"), key=lambda name: len(assignments[name]) / targets[name])
             assignments[bucket].extend(groups[key])
     else:
         indices = list(range(len(rows)))
@@ -112,7 +125,7 @@ def make_split(path: str, schema: dict, *, seed: int, train_fraction: float, val
         raise ValueError("Selected split fractions/strategy produced an empty partition; adjust fractions or dataset size")
     ordered_time_valid = True
     if strategy == "temporal":
-        ordered_time_valid = max(str(rows[i].get(time_column)) for i in assignments["train"]) <= min(str(rows[i].get(time_column)) for i in assignments["validation"]) <= min(str(rows[i].get(time_column)) for i in assignments["test"])
+        ordered_time_valid = max(time_key(i) for i in assignments["train"]) <= min(time_key(i) for i in assignments["validation"]) <= min(time_key(i) for i in assignments["test"])
         if not ordered_time_valid:
             raise ValueError("Temporal split ordering is invalid")
     payload = {
