@@ -1,11 +1,11 @@
 """Persist source assessments and reproducible experiments.
 
-Revision ID: 0006_research_quality_experiments
+Revision ID: 0006_r3_r5
 Revises: 0005_dataset_lineage
 """
 from alembic import op
 
-revision = "0006_research_quality_experiments"
+revision = "0006_r3_r5"
 down_revision = "0005_dataset_lineage"
 branch_labels = None
 depends_on = None
