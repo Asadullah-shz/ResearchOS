@@ -144,3 +144,13 @@ User-selected operating mode: **fully autonomous**. The researcher supplies a to
 - Added `backend/tests/test_autonomous_orchestrator.py`: covers all-stage progression without intermediate approval, missing artifacts, out-of-order execution, blockers/resume, and final approval.
 - This is a tested-by-design orchestration contract, not yet wired to the durable database worker or API. P0 remains **partial** until run persistence, worker dispatch, stage adapters, budget enforcement, cancellation/recovery and UI integration are connected.
 - Latest GitHub Actions run for commit `869710f` is pending: https://github.com/Asadullah-shz/ResearchOS/actions/runs/52170620562. Do not report tests as passed until the run completes successfully.
+
+
+### Manuscript readiness gate increment (2026-12-28)
+- Added a fail-closed structural/provenance readiness evaluator. It blocks absent core sections, verifiable references, claim-evidence links, dataset provenance, completed experiment results, unresolved ethics status, and venue-required sections.
+- Added project-scoped read-only endpoint: `GET /api/v1/projects/{project_id}/manuscripts/{manuscript_id}/readiness`.
+- The endpoint uses persisted project papers, evidence links, dataset records, and actual experiment runs. Ethics is deliberately reported unresolved because the current data model does not persist a reviewed ethics determination.
+- A successful result means only **ready for human scientific review**; the gate explicitly never certifies scientific validity, novelty, ethical compliance, or acceptance.
+- Added unit tests for complete inputs, missing evidence/provenance/ethics, and empty manuscripts.
+- Integration gaps remain: ethics/declarations need a reviewed first-class record; dataset selection must be tied exactly to each run's dataset hash; venue requirements need current source-backed profiles; the new endpoint needs frontend exposure and end-to-end tests.
+- CI for the recent readiness test commit `815a897` failed. GitHub's job-log endpoint returned no retained log, so the failure cause is not established. Treat CI as red until rerun and verified.
