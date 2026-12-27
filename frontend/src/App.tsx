@@ -574,7 +574,7 @@ export default function App() {
               <p className="tiny muted">Status: {selectedWorkflow.status} · protocol v{selectedWorkflow.plan_version} · {selectedWorkflow.provider}</p>
               {selectedWorkflow.last_error && <p className="alert error">{selectedWorkflow.last_error}</p>}
               {selectedWorkflow.status === "awaiting_approval" && <div className="export-buttons">
-                <button className="primary" disabled={busy} onClick={() => decideWorkflow(selectedWorkflow.id, "approved")}>Approve literature stage</button>
+                <button className="primary" disabled={busy || workflowCandidates.some((candidate) => candidate.screening_status === "awaiting_researcher_screening" || candidate.screening_status === "uncertain")} onClick={() => decideWorkflow(selectedWorkflow.id, "approved")}>Approve literature stage</button>
                 <button className="secondary" disabled={busy} onClick={() => decideWorkflow(selectedWorkflow.id, "changes_requested")}>Request changes</button>
                 <button className="secondary" disabled={busy} onClick={() => decideWorkflow(selectedWorkflow.id, "rejected")}>Reject</button>
               </div>}
