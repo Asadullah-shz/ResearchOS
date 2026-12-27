@@ -370,15 +370,38 @@ def get_research_plan(project_id: str, plan_id: str, version: int | None = Query
 def request_milestone_approval(project_id: str, request: Request, data: ApprovalRequestCreate):
     if not store.get_project(project_id):
         raise HTTPException(404, "Project not found")
-    if data.artifact_type != "research_plan":
-        raise HTTPException(422, "This release supports approval requests for research plans; other artifact gates are introduced with their workflow milestones")
-    plan = store.get_research_plan(project_id, data.artifact_id, data.artifact_version)
-    if not plan:
-        raise HTTPException(404, "Research plan version not found")
-    if plan["content_sha256"] != data.artifact_sha256:
-        raise HTTPException(409, "Research plan hash does not match the selected immutable version")
-    if plan["status"] == "approved":
-        raise HTTPException(409, "This research plan version is already approved")
+    if data.artifact_type == "research_plan":
+        artifact = store.get_research_plan(project_id, data.artifact_id, data.artifact_version)
+        actual_hash = artifact["content_sha256"] if artifact else None
+        if not artifact:
+            raise HTTPException(404, "Research plan version not found")
+        if artifact["status"] == "approved":
+            raise HTTPException(409, "This research plan version is already approved")
+    elif data.artifact_type == "dataset":
+        artifact = store.get_dataset(project_id, data.artifact_id)
+        actual_hash = artifact["sha256"] if artifact else None
+        if not artifact:
+            raise HTTPException(404, "Dataset not found")
+        if artifact["version"] != data.artifact_version:
+            raise HTTPException(409, "Dataset version does not match the selected artifact")
+    elif data.artifact_type == "analysis":
+        artifact = store.get_dataset_analysis(project_id, data.artifact_id)
+        actual_hash = (artifact.get("result") or {}).get("split_sha256") if artifact else None
+        if not artifact or not actual_hash:
+            raise HTTPException(404, "Dataset split analysis not found")
+        if data.artifact_version != 1:
+            raise HTTPException(422, "Dataset split reports currently use artifact version 1")
+    elif data.artifact_type == "experiment":
+        artifact = store.get_experiment(project_id, data.artifact_id)
+        actual_hash = artifact["config_sha256"] if artifact else None
+        if not artifact:
+            raise HTTPException(404, "Experiment not found")
+        if data.artifact_version != 1:
+            raise HTTPException(422, "Experiment configurations currently use artifact version 1")
+    else:
+        raise HTTPException(422, "Approval is not yet supported for this artifact type")
+    if actual_hash != data.artifact_sha256:
+        raise HTTPException(409, "Artifact hash does not match the selected immutable version")
     existing_pending = [
         item for item in store.list_approval_requests(project_id)
         if item["status"] == "pending"
@@ -389,7 +412,8 @@ def request_milestone_approval(project_id: str, request: Request, data: Approval
     if existing_pending:
         raise HTTPException(409, "A pending approval already exists for this exact research plan version")
     saved = store.create_approval_request(project_id, request.state.user_id, data.model_dump())
-    store.set_research_plan_status(project_id, data.artifact_id, data.artifact_version, "awaiting_approval")
+    if data.artifact_type == "research_plan":
+        store.set_research_plan_status(project_id, data.artifact_id, data.artifact_version, "awaiting_approval")
     return saved
 
 
