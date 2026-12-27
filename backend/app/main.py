@@ -170,6 +170,138 @@ def list_dataset_analyses(project_id: str, dataset_id: str):
     return store.list_dataset_analyses(project_id, dataset_id)
 
 
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/datasets/{{dataset_id}}/validation", status_code=201)
+def validate_dataset(project_id: str, dataset_id: str, data: DatasetValidationRequest):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    dataset = store.get_dataset(project_id, dataset_id)
+    if not dataset:
+        raise HTTPException(404, "Dataset not found")
+    try:
+        result = inspect_dataset(dataset["file_path"], dataset["schema"], data.max_rows)
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    result.update({"report_type": "dataset_integrity", "dataset_id": dataset_id, "dataset_sha256": dataset["sha256"]})
+    return store.save_dataset_analysis(project_id, dataset_id, result)
+
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/datasets/{{dataset_id}}/splits", status_code=201)
+def create_dataset_split(project_id: str, dataset_id: str, data: DatasetSplitRequest):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    dataset = store.get_dataset(project_id, dataset_id)
+    if not dataset:
+        raise HTTPException(404, "Dataset not found")
+    try:
+        result = make_split(
+            dataset["file_path"], dataset["schema"], seed=data.seed,
+            train_fraction=data.train_fraction, validation_fraction=data.validation_fraction,
+            test_fraction=data.test_fraction, strategy=data.strategy, group_column=data.group_column,
+            time_column=data.time_column, target_column=data.target_column,
+            feature_columns=data.feature_columns or None, max_rows=data.max_rows,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    result.update({"report_type": "dataset_split", "dataset_id": dataset_id, "dataset_sha256": dataset["sha256"]})
+    return store.save_dataset_analysis(project_id, dataset_id, result)
+
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/experiments", response_model=ExperimentResponse, status_code=201)
+def create_experiment(project_id: str, request: Request, data: ExperimentCreate):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    dataset = store.get_dataset(project_id, data.dataset_id)
+    if not dataset:
+        raise HTTPException(404, "Dataset not found")
+    available = {column["name"] for column in dataset["schema"]["columns"]}
+    config = data.model_dump()
+    config["dataset_sha256"] = dataset["sha256"]
+    for name in ("outcome_column", "group_column", "first_column", "second_column", "target_column"):
+        if config.get(name) and config[name] not in available:
+            raise HTTPException(422, f"Unknown dataset column: {config[name]}")
+    unknown_features = set(config["feature_columns"]) - available
+    if unknown_features:
+        raise HTTPException(422, f"Unknown feature columns: {', '.join(sorted(unknown_features))}")
+    if data.experiment_type in {"classification_baseline", "regression_baseline"}:
+        if not data.split_sha256 or not data.target_column or not data.feature_columns:
+            raise HTTPException(422, "Baseline models require a persisted split manifest, target column, and feature columns")
+        split_record = next((item for item in store.list_dataset_analyses(project_id, data.dataset_id)
+                             if item["result"].get("split_sha256") == data.split_sha256
+                             and item["result"].get("report_type") == "dataset_split"), None)
+        if not split_record:
+            raise HTTPException(404, "Matching dataset split manifest not found")
+        if split_record["result"].get("dataset_sha256") != dataset["sha256"]:
+            raise HTTPException(409, "Split manifest belongs to a different dataset version")
+    canonical = json.dumps(config, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    experiment = store.create_experiment(project_id, request.state.user_id, dataset, config, digest)
+    return {"id": experiment["id"], "project_id": project_id, "dataset_id": experiment["dataset_id"],
+            "dataset_sha256": experiment["dataset_sha256"], "config": experiment["config"],
+            "config_sha256": experiment["config_sha256"], "status": experiment["status"],
+            "created_by": experiment["created_by"], "created_at": experiment["created_at"]}
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/experiments", response_model=list[ExperimentResponse])
+def list_experiments(project_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    return [{"id": item["id"], "project_id": project_id, "dataset_id": item["dataset_id"],
+             "dataset_sha256": item["dataset_sha256"], "config": item["config"],
+             "config_sha256": item["config_sha256"], "status": item["status"],
+             "created_by": item["created_by"], "created_at": item["created_at"]}
+            for item in store.list_experiments(project_id)]
+
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/experiments/{{experiment_id}}/run", response_model=ExperimentRunResponse, status_code=201)
+def execute_experiment(project_id: str, experiment_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    experiment = store.get_experiment(project_id, experiment_id)
+    if not experiment:
+        raise HTTPException(404, "Experiment not found")
+    if experiment["status"] != "approved":
+        raise HTTPException(409, "Experiment must receive owner approval before execution")
+    approvals = [item for item in store.list_approval_requests(project_id)
+                 if item["artifact_type"] == "experiment" and item["artifact_id"] == experiment_id
+                 and item["status"] == "approved" and item["artifact_sha256"] == experiment["config_sha256"]]
+    if not approvals:
+        raise HTTPException(409, "No approved execution gate exists for this exact experiment configuration")
+    dataset = store.get_dataset(project_id, experiment["dataset_id"])
+    if not dataset or dataset["sha256"] != experiment["dataset_sha256"]:
+        raise HTTPException(409, "The approved dataset version is unavailable or has changed")
+    split_manifest = None
+    split_hash = experiment["config"].get("split_sha256")
+    if split_hash:
+        split_record = next((item for item in store.list_dataset_analyses(project_id, dataset["id"])
+                             if item["result"].get("split_sha256") == split_hash
+                             and item["result"].get("report_type") == "dataset_split"), None)
+        if not split_record:
+            raise HTTPException(409, "Approved dataset split manifest is no longer available")
+        split_manifest = split_record["result"]
+    store.set_experiment_status(project_id, experiment_id, "running")
+    run_config = {**experiment["config"], "dataset_id": dataset["id"],
+                  "dataset_sha256": dataset["sha256"], "config_sha256": experiment["config_sha256"]}
+    try:
+        result, manifest = run_experiment(run_config, dataset["file_path"], split_manifest)
+        saved = store.save_experiment_run(project_id, experiment_id, "completed", result, manifest)
+    except Exception as exc:
+        error = {"error_type": type(exc).__name__, "message": str(exc),
+                 "warning": "Execution failed; inspect the design and data before requesting a revised run."}
+        manifest = {"dataset_sha256": dataset["sha256"], "experiment_config_sha256": experiment["config_sha256"]}
+        saved = store.save_experiment_run(project_id, experiment_id, "failed", error, manifest)
+        raise HTTPException(422, error) from exc
+    return saved
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/experiments/{{experiment_id}}/runs", response_model=list[ExperimentRunResponse])
+def list_experiment_runs(project_id: str, experiment_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    if not store.get_experiment(project_id, experiment_id):
+        raise HTTPException(404, "Experiment not found")
+    return store.list_experiment_runs(project_id, experiment_id)
+
+
 @app.post(f"{settings.api_prefix}/projects/{{project_id}}/research-plans", response_model=ResearchPlanResponse, status_code=201)
 def create_research_plan(project_id: str, request: Request, data: ResearchPlanCreate):
     if not store.get_project(project_id):
