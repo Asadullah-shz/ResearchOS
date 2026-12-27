@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:8000/api/v1").replace(/\/$/, "");
 type Project = { id: string; name: string; research_question?: string };
-type Candidate = { provider: "crossref" | "openalex"; provider_id: string; title: string; authors: string[]; abstract?: string; source_url?: string; doi?: string; year?: number; relevance_score: number; screening_rationale: string };
+type Candidate = { provider: "crossref" | "openalex" | "arxiv" | "europe_pmc"; provider_id: string; title: string; authors: string[]; abstract?: string; source_url?: string; doi?: string; year?: number; relevance_score: number; screening_rationale: string };
 type SavedPaper = { id: string; title: string; authors: string[]; year?: number; doi?: string };
 type Dataset = { id: string; dataset_group_id: string; version: number; sha256: string; parent_dataset_id?: string | null; source_url?: string | null; license?: string | null; filename: string; row_count: number; column_count: number; column_schema: { columns: { name: string; inferred_type: string; missing_count: number }[] } };
 type Manuscript = { id: string; title: string; version: number; sections: { heading: string; body: string; order: number; citations: string[] }[] };
@@ -46,6 +46,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [reviewQuery, setReviewQuery] = useState("");
+  const [literatureProvider, setLiteratureProvider] = useState("crossref");
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [paperQuery, setPaperQuery] = useState("");
   const [papers, setPapers] = useState<Array<{ title: string; authors: string[]; year?: number; doi?: string }>>([]);
@@ -371,7 +372,7 @@ export default function App() {
     event.preventDefault(); if (!projectId) return; setBusy(true); setError("");
     try {
       const result = await api<{ candidates: Candidate[] }>("/projects/" + projectId + "/literature/reviews", token, {
-        method: "POST", body: JSON.stringify({ query: reviewQuery, provider: "crossref", per_page: 20 }),
+        method: "POST", body: JSON.stringify({ query: reviewQuery, provider: literatureProvider, per_page: 20 }),
       });
       setCandidates(result.candidates);
       setNotice("Literature discovery completed. Screen every candidate before inclusion.");
@@ -801,7 +802,7 @@ export default function App() {
 
         {tab === "Literature" && projectId && <div className="two-column">
           <section className="panel"><h2>Literature discovery</h2><p className="muted">LangGraph retrieval, DOI/title deduplication, and lexical screening.</p>
-            <form className="stack-form" onSubmit={runReview}><label>Research query<input value={reviewQuery} onChange={(event) => setReviewQuery(event.target.value)} minLength={3} placeholder="e.g. graph neural networks in drug discovery" required /></label><button className="primary" disabled={busy}>Discover literature</button></form>
+            <form className="stack-form" onSubmit={runReview}><label>Academic provider<select value={literatureProvider} onChange={(event) => setLiteratureProvider(event.target.value)}><option value="crossref">Crossref</option><option value="openalex">OpenAlex</option><option value="arxiv">arXiv</option><option value="europe_pmc">Europe PMC</option></select></label><label>Research query<input value={reviewQuery} onChange={(event) => setReviewQuery(event.target.value)} minLength={3} placeholder="e.g. graph neural networks in drug discovery" required /></label><button className="primary" disabled={busy}>Discover literature</button></form>
             <p className="tiny muted">Candidates are not automatically included or excluded. Researcher screening is required.</p>
             {candidates.map((item, index) => <article className="result-card" key={item.doi || item.title}><div className="result-meta"><span>Candidate {index + 1}</span><span>Score {item.relevance_score.toFixed(2)}</span></div><h3>{item.title}</h3><p className="tiny muted">{item.doi || "DOI unavailable"} · {item.year || "Year unavailable"}</p><p className="tiny muted">{item.screening_rationale}</p><button className="text-button" onClick={() => saveCandidate(item)}>+ Save candidate to paper library</button></article>)}
           </section>
