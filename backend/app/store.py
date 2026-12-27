@@ -391,29 +391,44 @@ def get_workflow_run(project_id: str, workflow_id: str) -> dict | None:
 def create_dataset(project_id: str, data: dict) -> dict:
     ident, stamp = data.get("id") or str(uuid4()), now()
     with _lock, connect() as db:
-        db.execute(
-            "INSERT INTO datasets (id,project_id,filename,file_path,sha256,byte_size,row_count,column_count,schema_json,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (ident, project_id, data["filename"], data["file_path"], data["sha256"], data["byte_size"], data["row_count"], data["column_count"], json.dumps(data["schema"]), stamp),
-        )
-        row = db.execute(
-            "SELECT id,project_id,filename,sha256,byte_size,row_count,column_count,schema_json,created_at FROM datasets WHERE id=?",
-            (ident,),
+        parent = db.execute(
+            """SELECT id,dataset_group_id,version FROM datasets
+            WHERE project_id=? AND LOWER(filename)=LOWER(?)
+            ORDER BY version DESC,created_at DESC LIMIT 1""",
+            (project_id, data["filename"]),
         ).fetchone()
+        group_id = (parent["dataset_group_id"] or parent["id"]) if parent else ident
+        version = (parent["version"] or 1) + 1 if parent else 1
+        parent_id = parent["id"] if parent else None
+        provenance = data.get("provenance") or {}
+        db.execute(
+            """INSERT INTO datasets
+            (id,project_id,filename,file_path,sha256,byte_size,row_count,column_count,schema_json,created_at,
+             dataset_group_id,version,parent_dataset_id,source_url,license,provenance_json)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (ident, project_id, data["filename"], data["file_path"], data["sha256"], data["byte_size"],
+             data["row_count"], data["column_count"], json.dumps(data["schema"]), stamp,
+             group_id, version, parent_id, data.get("source_url"), data.get("license"),
+             json.dumps(provenance, ensure_ascii=False)),
+        )
+        row = db.execute("SELECT * FROM datasets WHERE id=?", (ident,)).fetchone()
         item = dict(row)
         item["schema"] = json.loads(item.pop("schema_json"))
+        item["provenance"] = json.loads(item.pop("provenance_json") or "{}")
         return item
 
 
 def list_datasets(project_id: str) -> list[dict]:
     with connect() as db:
         rows = db.execute(
-            "SELECT id,project_id,filename,sha256,byte_size,row_count,column_count,schema_json,created_at FROM datasets WHERE project_id=? ORDER BY created_at DESC",
+            "SELECT * FROM datasets WHERE project_id=? ORDER BY created_at DESC",
             (project_id,),
         )
         output = []
         for row in rows:
             item = dict(row)
             item["schema"] = json.loads(item.pop("schema_json"))
+            item["provenance"] = json.loads(item.pop("provenance_json") or "{}")
             output.append(item)
         return output
 
@@ -421,13 +436,14 @@ def list_datasets(project_id: str) -> list[dict]:
 def get_dataset(project_id: str, dataset_id: str) -> dict | None:
     with connect() as db:
         row = db.execute(
-            "SELECT id,project_id,filename,file_path,sha256,byte_size,row_count,column_count,schema_json,created_at FROM datasets WHERE id=? AND project_id=?",
+            "SELECT * FROM datasets WHERE id=? AND project_id=?",
             (dataset_id, project_id),
         ).fetchone()
         if not row:
             return None
         item = dict(row)
         item["schema"] = json.loads(item.pop("schema_json"))
+        item["provenance"] = json.loads(item.pop("provenance_json") or "{}")
         return item
 
 
