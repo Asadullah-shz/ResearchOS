@@ -88,6 +88,20 @@ def test_dataset_integrity_and_deterministic_split(tmp_path):
     assert split_a["split_sha256"] == split_b["split_sha256"]
     assert not (set(split_a["row_indices"]["train"]) & set(split_a["row_indices"]["test"]))
 
+    grouped = make_split(str(path), schema, seed=19, train_fraction=.7, validation_fraction=.15,
+                         test_fraction=.15, strategy="group", group_column="group",
+                         target_column="target", feature_columns=["x"])
+    groups_by_partition = {
+        name: {rows[index]["group"] for index in indices}
+        for name, indices in grouped["row_indices"].items()
+    }
+    assert not (groups_by_partition["train"] & groups_by_partition["validation"])
+    assert not (groups_by_partition["train"] & groups_by_partition["test"])
+    temporal = make_split(str(path), schema, seed=19, train_fraction=.7, validation_fraction=.15,
+                          test_fraction=.15, strategy="temporal", time_column="x",
+                          target_column="target", feature_columns=["group"])
+    assert temporal["temporal_order_valid"] is True
+
 
 def test_approved_baseline_experiment_is_reproducible_and_gated(monkeypatch, tmp_path):
     monkeypatch.setattr(store.settings, "database_url", f"sqlite:///{tmp_path}/r5.db")
