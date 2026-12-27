@@ -350,10 +350,12 @@ def _pdf_export(manuscript: dict, references: list[dict], path: Path, template: 
     numbers = _citation_numbers(references)
     abstract = next((s for s in sections if s["heading"].casefold() == "abstract"), None)
     if abstract:
-        story.append(Paragraph("<b>Abstract—</b>" + escape(abstract.get("body", "")).replace("\n", "<br/>"), styles["ResearchBody"]))
+        story.append(Paragraph("<b>Abstract—</b>", styles["ResearchBody"]))
+        story.extend(_markdown_flowables(abstract.get("body", ""), styles))
     terms = next((s for s in sections if s["heading"].casefold() in {"index terms", "keywords"}), None)
     if ieee and terms:
-        story.append(Paragraph("<b>Index Terms—</b>" + escape(terms.get("body", "")), styles["ResearchBody"]))
+        story.append(Paragraph("<b>Index Terms—</b>", styles["ResearchBody"]))
+        story.extend(_markdown_flowables(terms.get("body", ""), styles))
     for item in sections:
         if item is abstract or item is terms or item["heading"].casefold() == "references":
             continue
