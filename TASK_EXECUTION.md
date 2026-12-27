@@ -3,7 +3,7 @@
 Last audited: 2026-12-27
 Repository: `Asadullah-shz/ResearchOS`
 Active branch: `Development`
-Current audited head: `39baa9e22183e99f67418878078fd84ccb054f28`
+Current audited head: `62b77e9443b008f8e08af1192231fc552934eabc`
 
 ## Completion estimate
 
@@ -28,12 +28,15 @@ Do not increase the percentage for scaffolding alone. Re-score only when accepta
 6. Restored the `POST /api/v1/auth/login` route decorator after CI exposed the missing route. Commit: `b8e794a`.
 7. Removed an unused import flagged by Ruff. Commit: `e39bcc0`.
 8. Added `PostgresConnection.executemany` support because PDF chunk persistence uses batch inserts; added a regression test for placeholder translation. Commits: `2eae27d`, `39baa9e`.
+9. Extended the PostgreSQL integration test to persist and retrieve a PDF evidence chunk. This exposed that psycopg 3 provides `executemany` on cursors, not on the connection. Corrected the adapter to use `connection.cursor().executemany(...)` and updated the fake adapter test to model the cursor API. Commits: `2810c02`, `653ab4d`, `62b77e9`.
 9. The branch also contains a PostgreSQL integration test for two-user/two-project isolation (commit `69511fa`) and an updated PostgreSQL implementation note in `docs/DEVELOPMENT.md` (commit `de79ff3`).
 
 ## Verification state
 
 - CI run for `b8e794a`: pytest passed; Ruff failed only on an unused `Any` import in `retrieval_evaluation.py`. The unused import was removed in `e39bcc0`.
-- The latest CI run for `39baa9e` was queued/in progress at the time of this update. Do not mark the gate green until the latest branch-head run completes all steps: pytest, Ruff, frontend build, both Docker builds, and Compose config validation.
+- CI run for `e39bcc0` passed all gates: pytest, Ruff, frontend build, both Docker builds, and Compose config validation: https://github.com/Asadullah-shz/ResearchOS/actions/runs/52125667919.
+- The PostgreSQL PDF-chunk integration test on `2810c02` correctly exposed a real adapter defect (`Connection` has no `executemany`). The adapter was fixed to use a psycopg cursor in `653ab4d`; the fake test was updated in `62b77e9`.
+- Latest branch-head CI for `62b77e9` was queued/in progress at the time of this update. Do not mark PostgreSQL batch persistence verified until the latest run passes pytest, Ruff, frontend build, both Docker builds, and Compose validation.
 - The previous failing runs are historical and must not be described as current green checks.
 
 ## Acceptance workstreams
