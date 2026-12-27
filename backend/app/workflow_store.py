@@ -258,3 +258,83 @@ def decide_run(project_id: str, workflow_id: str, user_id: str, decision: str, r
         )
         append_event(db, workflow_id, "researcher_decision", next_stage, {"decision": decision, "rationale": rationale, "decided_by": user_id, "checkpoint_sha256": checkpoint["payload_sha256"]})
     return get_run(project_id, workflow_id)
+
+
+def persist_literature_candidates(workflow_id: str, candidates: list[dict]) -> int:
+    stamp = store.now()
+    rows = []
+    for candidate in candidates:
+        provider = candidate.get("provider") or "unknown"
+        provider_id = str(candidate.get("provider_id") or candidate.get("doi") or candidate.get("title") or "unknown")
+        identity = f"{provider}:{provider_id}".casefold()
+        candidate_key = hashlib.sha256(identity.encode("utf-8")).hexdigest()
+        rows.append((
+            str(uuid4()), workflow_id, candidate_key, provider, provider_id,
+            candidate.get("doi"), candidate.get("title") or "Untitled candidate",
+            json.dumps(candidate, ensure_ascii=False, sort_keys=True),
+            float(candidate.get("relevance_score") or 0),
+            "awaiting_researcher_screening", "", None, stamp, stamp,
+        ))
+    with store._lock, store.connect() as db:
+        db.executemany(
+            """INSERT INTO research_literature_candidates
+            (id,workflow_id,candidate_key,provider,provider_id,doi,title,metadata_json,relevance_score,
+             screening_status,rationale,decided_by,created_at,updated_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(workflow_id,candidate_key) DO NOTHING""",
+            rows,
+        )
+        count = db.execute(
+            "SELECT COUNT(*) AS total FROM research_literature_candidates WHERE workflow_id=?",
+            (workflow_id,),
+        ).fetchone()["total"]
+        append_event(db, workflow_id, "literature_candidates_persisted", "literature_screening", {"candidate_count": count})
+    return int(count)
+
+
+def list_literature_candidates(project_id: str, workflow_id: str) -> list[dict]:
+    with store.connect() as db:
+        rows = db.execute(
+            """SELECT c.* FROM research_literature_candidates c
+            JOIN research_workflow_runs r ON r.id=c.workflow_id
+            WHERE r.project_id=? AND c.workflow_id=?
+            ORDER BY c.relevance_score DESC,c.title""",
+            (project_id, workflow_id),
+        )
+        output = []
+        for row in rows:
+            item = dict(row)
+            item["metadata"] = json.loads(item.pop("metadata_json"))
+            output.append(item)
+        return output
+
+
+def decide_literature_candidate(project_id: str, workflow_id: str, candidate_id: str,
+                                user_id: str, decision: str, rationale: str) -> dict | None:
+    stamp = store.now()
+    with store._lock, store.connect() as db:
+        run = db.execute(
+            "SELECT status FROM research_workflow_runs WHERE id=? AND project_id=?",
+            (workflow_id, project_id),
+        ).fetchone()
+        if not run:
+            return None
+        if run["status"] != "awaiting_approval":
+            raise ValueError("Literature candidates can only be screened while the workflow awaits researcher review")
+        row = db.execute(
+            "SELECT * FROM research_literature_candidates WHERE id=? AND workflow_id=?",
+            (candidate_id, workflow_id),
+        ).fetchone()
+        if not row:
+            return None
+        db.execute(
+            """UPDATE research_literature_candidates SET screening_status=?,rationale=?,decided_by=?,updated_at=?
+            WHERE id=? AND workflow_id=?""",
+            (decision, rationale, user_id, stamp, candidate_id, workflow_id),
+        )
+        append_event(db, workflow_id, "candidate_screened", "literature_screening",
+                     {"candidate_id": candidate_id, "decision": decision, "rationale": rationale, "decided_by": user_id})
+        saved = db.execute("SELECT * FROM research_literature_candidates WHERE id=?", (candidate_id,)).fetchone()
+        item = dict(saved)
+        item["metadata"] = json.loads(item.pop("metadata_json"))
+        return item
