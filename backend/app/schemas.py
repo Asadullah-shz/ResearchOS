@@ -401,5 +401,5 @@ class ManuscriptSynthesisRequest(BaseModel):
 
 class PublicationPackageRequest(BaseModel):
     expected_version: int = Field(ge=1)
-    target_name: str = Field(default="generic_academic_v1", min_length=2, max_length=120)
+    target_name: Literal["generic_academic_v1", "ieee_conference_v1", "apa7_manuscript_v1", "prisma_2020_v1", "strobe_v4_v1"] = "generic_academic_v1"
     include_formats: list[Literal["docx", "latex", "pdf"]] = Field(default_factory=lambda: ["docx", "latex", "pdf"], min_length=1, max_length=3)
