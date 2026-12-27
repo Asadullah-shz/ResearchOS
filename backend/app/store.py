@@ -21,6 +21,9 @@ class PostgresConnection:
     def execute(self, query: str, params: tuple | list = ()):
         return self.connection.execute(query.replace("?", "%s"), params)
 
+    def executemany(self, query: str, params_seq):
+        return self.connection.executemany(query.replace("?", "%s"), params_seq)
+
     def executescript(self, script: str) -> None:
         for statement in script.split(";"):
             if statement.strip():
