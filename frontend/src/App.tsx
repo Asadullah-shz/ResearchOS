@@ -553,7 +553,7 @@ export default function App() {
     try {
       const created = await api<Experiment>("/projects/" + projectId + "/experiments", token, {
         method: "POST", body: JSON.stringify({
-          name: experimentName, dataset_id: dataset.id, experiment_type: experimentType,
+          name: experimentName, dataset_id: dataset.id, research_plan_id: researchPlan?.id, research_plan_version: researchPlan?.version, experiment_type: experimentType,
           outcome_column: outcomeColumn || null, group_column: groupColumn || null,
           first_column: firstColumn || null, second_column: secondColumn || null,
           target_column: targetColumn || null,
@@ -835,7 +835,7 @@ export default function App() {
         </div>}
 
         {tab === "Experiments" && projectId && <div className="two-column">
-          <section className="panel"><p className="eyebrow">R5 · G3 / G4 APPROVAL GATES</p><h2>Prepare a reproducible experiment</h2><p className="muted">Approve the dataset and split at G3, then approve the exact experiment configuration at G4 before execution.</p>
+          <section className="panel"><p className="eyebrow">R5 · G3 / G4 APPROVAL GATES</p><h2>Prepare a reproducible experiment</h2><p className="muted">An approved research protocol is required first. Approve the dataset and split at G3, then approve the exact experiment configuration at G4 before execution.</p><div className="info-note">Protocol gate: {researchPlan ? "v" + researchPlan.version + " · " + researchPlan.status : "No protocol found"}. {researchPlan?.status !== "approved" ? "Open Planning and obtain owner approval before preparing an experiment." : "Approved protocol is ready for experiment planning."}</div>
             {dataset && <p className="tiny muted">Dataset: {dataset.filename} · v{dataset.version} · SHA-256 {dataset.sha256.slice(0, 16)}…</p>}
             {!dataset && <p className="alert error">Select or upload a dataset in the Datasets tab first.</p>}
             <label>Experiment type<select value={experimentType} onChange={(event) => { const value = event.target.value; setExperimentType(value); if (value === "regression_baseline") setSplitStrategy("random"); if (value === "classification_baseline") setSplitStrategy("stratified"); }}><option value="classification_baseline">Classification baseline (Random Forest)</option><option value="regression_baseline">Regression baseline (Random Forest)</option><option value="independent_t_test">Welch independent t-test</option><option value="paired_t_test">Paired t-test</option><option value="mann_whitney_u">Mann–Whitney U</option><option value="pearson_correlation">Pearson correlation</option><option value="spearman_correlation">Spearman correlation</option><option value="chi_square">Chi-square independence test</option></select></label>
@@ -848,7 +848,7 @@ export default function App() {
             <label>Second column<input value={secondColumn} onChange={(event) => setSecondColumn(event.target.value)} placeholder="For paired, correlation or chi-square tests" /></label>
             <div className="export-buttons"><button className="secondary" onClick={createSplitManifest} disabled={busy || !dataset || !targetColumn || !featureColumns.trim()}>Create deterministic split</button><button className="secondary" onClick={requestSplitApproval} disabled={busy || !splitManifest || approvals.some((item) => item.artifact_type === "analysis" && item.artifact_id === splitManifest.id && ["pending","approved"].includes(item.status))}>Request split approval</button></div>
             {splitManifest && <div className="info-note">Split {String(splitManifest.result.split_sha256).slice(0, 16)}… · {JSON.stringify(splitManifest.result.counts)}. Approval status: {approvals.find((item) => item.artifact_type === "analysis" && item.artifact_id === splitManifest.id)?.status || "not requested"}.</div>}
-            <button className="primary" onClick={createExperimentPlan} disabled={busy || !dataset}>Create experiment and request G4 approval</button>
+            <button className="primary" onClick={createExperimentPlan} disabled={busy || !dataset || researchPlan?.status !== "approved"}>Create experiment and request G4 approval</button>
           </section>
           <section className="panel"><h2>Milestone approvals</h2>{approvals.filter((item) => ["dataset","analysis","experiment"].includes(item.artifact_type)).map((item) => <article className="result-card" key={item.id}><div className="result-meta"><span>{item.milestone.replaceAll("_", " ")} · {item.artifact_type}</span><strong>{item.status}</strong></div><p>{item.summary}</p>{item.status === "pending" && <button className="secondary" onClick={() => approveMilestone(item.id)} disabled={busy}>Approve exact artifact</button>}</article>)}
             <h2>Experiment plans</h2>{experiments.map((item) => <article className="result-card" key={item.id}><div className="result-meta"><span>{item.config.experiment_type}</span><strong>{item.status}</strong></div><h3>{item.config.name}</h3><p className="tiny muted">Dataset {item.dataset_id} · config SHA-256 {item.config_sha256.slice(0, 16)}…</p>{item.status === "approved" && <button className="primary" onClick={() => executeExperiment(item.id)} disabled={busy}>Run approved experiment</button>}</article>)}
