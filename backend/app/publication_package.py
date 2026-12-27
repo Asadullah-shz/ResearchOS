@@ -6,6 +6,7 @@ import zipfile
 from pathlib import Path
 from datetime import datetime, timezone
 from app.manuscript_export import export_manuscript
+from app.publication_templates import get_template
 
 
 def _bib_escape(value: str) -> str:
@@ -43,19 +44,23 @@ def build_publication_package(manuscript: dict, papers: list[dict], formats: lis
     files["references.bib"] = ("\n\n".join(bib_entries) + "\n").encode()
     files["source-register.json"] = json.dumps([{"id": p["id"], "title": p["title"], "authors": p.get("authors", []), "year": p.get("year"), "doi": p.get("doi"), "source_url": p.get("source_url")} for p in cited], indent=2, ensure_ascii=False).encode()
     files["integrity-report.json"] = json.dumps(integrity, indent=2, ensure_ascii=False).encode()
+    template = get_template(target_name)
+    headings = [section["heading"].casefold() for section in manuscript["sections"]]
+    missing_sections = [required for required in template["required_sections"] if not any(required.casefold() in heading for heading in headings)]
     checklist = {
-      "target_template": target_name,
+      "template": template,
       "status": "researcher_review_required",
+      "missing_required_sections": missing_sections,
       "checks": [
-        {"item":"Manuscript structure and word limits", "status":"not_automatically_verified"},
+        {"item":"Required manuscript sections", "status":"missing_sections_flagged" if missing_sections else "heading_presence_only_researcher_review_required"},
+        {"item":"Journal/conference word limits, layout and anonymization", "status":"verify_current_target_instructions"},
         {"item":"References and DOI resolution", "status":"citation_ids_checked_metadata_not_verified"},
-        {"item":"Figure and table numbering, captions and source attribution", "status":"researcher_review_required"},
-        {"item":"Ethics approval / consent / animal welfare declarations", "status":"researcher_declaration_required"},
+        {"item":"Figure/table numbering, captions, alt text and permissions", "status":"researcher_review_required"},
+        {"item":"Ethics approval, consent and animal welfare declarations", "status":"researcher_declaration_required"},
         {"item":"Funding and conflict-of-interest statements", "status":"researcher_declaration_required"},
         {"item":"Data and code availability statements", "status":"researcher_declaration_required"},
-        {"item":"Reporting checklist (CONSORT/STROBE/PRISMA or discipline equivalent)", "status":"select_and_complete_for_study_design"},
+        {"item":"Reporting guideline", "status":"researcher_must_complete"},
         {"item":"Copyright, license and third-party permissions", "status":"researcher_review_required"},
-        {"item":"Final journal/conference instructions and submission portal fields", "status":"verify_current_target_requirements"},
       ],
       "external_submission": "not_performed; researcher must submit",
     }
