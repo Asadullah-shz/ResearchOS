@@ -1,79 +1,262 @@
+<div align="center">
+
 # ResearchOS
 
-An evidence-grounded AI research workspace. ResearchOS aims to help researchers manage projects, discover and analyze literature, track claims and evidence, work with datasets, and draft exportable manuscripts.
+### An evidence-grounded workspace for reproducible research
 
-> **Status: active MVP development.** ResearchOS now has an authenticated React workspace and a growing backend for literature discovery, source evidence, dataset profiling, and revisioned manuscript exports. Core multi-agent synthesis, semantic retrieval, advanced statistical workflows, and production deployment hardening remain unfinished.
+Plan research, discover literature, inspect source evidence, validate datasets, run approved analyses, and prepare structured academic manuscripts from one project workspace.
 
-## Current backend features
+[Architecture](docs/ARCHITECTURE.md) · [Product requirements](docs/PRD.md) · [Autonomous research roadmap](docs/AUTONOMOUS_RESEARCH_ROADMAP.md) · [Development guide](docs/DEVELOPMENT.md)
 
-- FastAPI service with health endpoint and OpenAPI docs.
-- Email/password registration and login with bounded PBKDF2 verification, signed JWTs, and project membership roles.
-- Shared Redis-backed fixed-window rate limiting for login and registration; Redis failures fail closed.
-- LangGraph literature-discovery workflow: retrieve Crossref/OpenAlex/arXiv/Europe PMC records, deduplicate by DOI/title, rank by transparent lexical overlap, and persist researcher-screening candidates.
-- CSV, Parquet, JSON, JSONL, and XLSX dataset ingestion with bounded upload size, format-aware validation, row/column limits, duplicate-column checks, SHA-256 deduplication, conservative type inference, project-scoped metadata, filename-based immutable version lineage, and optional source/license provenance.
-- Deterministic exploratory data analysis with persisted numeric descriptive statistics, categorical frequency summaries, row bounds, and explicit scientific-interpretation warnings.
-- Literature source assessment with metadata completeness and Crossref correction/retraction relationship checks; PDF passage-candidate extraction preserves exact chunk/page provenance for researcher review.
-- Dataset stewardship reports for missingness, duplicate rows, constant/high-cardinality columns, schema drift, deterministic random/group/temporal splits, target-feature leakage checks, and cross-partition duplicate-feature diagnostics.
-- Approval-gated CPU experiment engine with Welch/paired t-tests, Mann–Whitney U, Pearson/Spearman correlation, chi-square, and Random Forest classification/regression baselines. Each run records dataset/config hashes, seed, package versions, metrics and warnings.
-- Versioned research protocols with immutable content hashes, owner-only milestone approvals, revision history, duplicate-pending-approval protection, and approval decisions bound to the exact protocol version.
-- Durable research workflow queue with SQLite/PostgreSQL persistence, leased worker claims, append-only lifecycle events, immutable SHA-256 checkpoints, bounded retries with exponential backoff, cancellation, and owner-controlled literature-review approval. Start the separate worker with `python -m app.workflow_worker --poll-seconds 5` from `backend/`.
-- Persisted literature candidates with researcher-controlled include/exclude/uncertain screening, decision rationale and audit events; the literature milestone cannot be approved while any candidate remains unscreened or uncertain.
-- Revisioned manuscript workspace with optimistic concurrency, project-paper citation ID validation, and DOCX, LaTeX, and PDF export.
-- SQLite local/test persistence and a PostgreSQL runtime adapter; Alembic migrations define the production schema, Docker Compose provisions PostgreSQL and Redis, and CI exercises migration plus PostgreSQL CRUD.
-- React/TypeScript workspace with sign-in, project management, protocol planning and milestone approvals, literature discovery, paper search/import, PDF upload, evidence-to-claim linking, CSV/Parquet upload and EDA, and manuscript editing/export.
-- SQLite persistence for research projects, paper metadata, and project notes.
-- Project create/list/get foundation.
-- Paper metadata create/list with DOI uniqueness per project.
-- Crossref and OpenAlex search adapters with normalized paper metadata.
-- Academic search endpoint with query validation, bounded page size, and provider request timeout.
-- Import search results into a project with duplicate DOI protection.
-- Notes create/list.
-- PDF upload with size/type checks, encrypted/malformed PDF handling, SHA-256 deduplication, persistent document records, and PyMuPDF extraction.
-- Page-aware text chunking with chunk offsets, page/document provenance, and stable stored evidence references.
-- Project-scoped keyword evidence retrieval returning filename, page, chunk, and source offsets (lexical baseline; semantic/vector retrieval is not implemented yet).
-- Research claim records with explicit claim types and confidence labels; source passages can be linked as supports, contradicts, qualifies, or mentions.
-- Optional OpenAI-compatible LLM paper analysis from stored PDF chunks: structured summary, question, methods, population/dataset, findings, limitations, keywords, evidence statements, and uncertainty.
-- LLM analysis stays disabled unless `LLM_API_KEY` is configured; provider/model/timeout/output size are environment-controlled.
-- Model evidence references are validated against real document chunk IDs, and quoted passages must match source text exactly. Results are persisted as candidate/unreviewed and include review/context warnings; this is not scientific verification.
-- Evidence-link API returns the original passage, PDF filename, page number, and researcher assessment; deterministic integrity checks flag claims without evidence or with mixed/unassessed links.
-- Research integrity guardrail: evidence links and heuristic warnings are not proof of truth or formal citations; candidate relations require researcher review.
-- Dockerfile and Docker Compose API service.
-- Starter API and mocked provider adapter tests.
+</div>
 
-## Run locally
+---
+
+> **Project status: active development / research MVP.** ResearchOS already supports a working researcher workspace across planning, literature discovery, evidence ingestion, dataset stewardship, approved CPU analyses, manuscript editing, and DOCX/LaTeX/PDF exports. The complete autonomous research lifecycle, stronger semantic evidence retrieval, full publication QA, and production operations are still being developed. Generated AI content remains a candidate until the required evidence and researcher reviews are complete.
+
+## What is ResearchOS?
+
+ResearchOS is a discipline-agnostic research environment designed to support the research lifecycle from the first research question to a reproducible manuscript package.
+
+It is intended for students, independent researchers, literature reviewers, and computational researchers who need to keep research plans, academic sources, datasets, experiment configurations, results, citations, and manuscript revisions connected.
+
+Instead of treating AI-generated prose as verified scholarship, ResearchOS emphasizes:
+
+- **Traceability:** connect research claims to source passages, documents, pages, datasets, and experiment runs.
+- **Reproducibility:** preserve dataset fingerprints, configuration hashes, random seeds, package versions, and execution metadata.
+- **Researcher control:** use milestone approvals for consequential decisions rather than silently allowing an agent to change research direction.
+- **Scientific integrity:** expose uncertainty, missing evidence, limitations, and unreviewed content. Never fabricate sources, datasets, experiments, or findings.
+- **Publication workflows:** maintain revisioned manuscripts and export to common academic document formats.
+
+## Research lifecycle
+
+The intended workflow connects the stages below. The current implementation covers meaningful vertical slices of this lifecycle; see [implementation status](#implementation-status) for what is and is not complete.
+
+![ResearchOS end-to-end research workflow](docs/assets/researchos-workflow.svg)
+
+1. **Plan:** define a research question, objectives, hypotheses, scope, methods, and a versioned protocol.
+2. **Discover:** search academic metadata providers, deduplicate candidate papers, screen sources, ingest PDFs, and extract page-aware evidence passages.
+3. **Prepare data:** ingest supported datasets, inspect schemas, profile data quality, preserve dataset lineage, validate leakage risks, and create deterministic splits.
+4. **Run analyses:** create approved statistical/model experiment plans and execute bounded CPU analyses with reproducibility metadata.
+5. **Synthesize:** create a revisioned manuscript draft from the protocol, linked evidence, literature records, and completed experiment outputs.
+6. **Prepare publication files:** export DOCX, LaTeX, and PDF using supported academic style profiles.
+7. **Review:** inspect evidence support, citations, statistical interpretation, limitations, formatting, and final artifacts before any external submission.
+
+### Researcher approval gates
+
+ResearchOS is designed for high autonomy on bounded, reversible tasks while preserving researcher authority at consequential milestones:
+
+| Gate | Researcher review |
+|---|---|
+| G1 | Research protocol, question, scope, objectives, and hypotheses |
+| G2 | Literature screening decisions and evidence-base quality |
+| G3 | Dataset version, provenance, preprocessing, splits, and methods |
+| G4 | Exact experiment configuration and execution plan |
+| G5 | Findings, statistical outputs, uncertainty, and claim-evidence links |
+| G6 | Complete manuscript, references, authorship, and disclosures |
+| G7 | Final publication package, venue requirements, and declarations |
+
+Approvals are bound to the exact artifact version and content hash. Changing an approved artifact requires a new approval. ResearchOS does not submit papers to journals or conferences on the researcher's behalf.
+
+## Features implemented
+
+### Research planning and workflow orchestration
+- Authenticated accounts, project creation, project membership roles, and project-scoped records.
+- Versioned research protocols with objectives, hypotheses, immutable revisions, SHA-256 content hashes, and owner-only approval decisions.
+- Durable workflow queue with worker leases, append-only lifecycle events, immutable stage checkpoints, bounded retries, cancellation, and manual retry.
+- Literature candidate screening with include, exclude, and uncertain decisions, rationale, and audit history.
+
+### Academic literature and evidence
+- Academic search adapters for Crossref, OpenAlex, arXiv, and Europe PMC.
+- Normalized bibliographic records, DOI/title deduplication, bounded provider requests, and persisted project literature candidates.
+- Source metadata completeness and available Crossref correction/retraction relationship checks.
+- PDF ingestion with validation, SHA-256 duplicate protection, PyMuPDF extraction, page-aware chunks, and source offsets.
+- Project-scoped lexical evidence search with source filename, page, excerpt, and provenance.
+- Research claims and hypotheses with candidate evidence relations: supports, contradicts, qualifies, and mentions.
+- Optional OpenAI-compatible structured PDF analysis when an LLM provider key is configured. Model-generated analysis remains unreviewed candidate content; it is not source verification.
+
+### Dataset stewardship and analysis
+- Dataset ingestion: CSV, Parquet, JSON, JSONL, and XLSX.
+- File validation, upload bounds, duplicate protection, schema inference, source/license metadata, SHA-256 fingerprints, and immutable dataset version lineage.
+- Exploratory data analysis with descriptive statistics and categorical summaries.
+- Data-quality diagnostics for missingness, duplicate rows, constant/high-cardinality columns, schema drift, and possible identifiers.
+- Deterministic random, stratified, group-aware, and temporal split manifests.
+- Target-feature leakage checks and cross-partition duplicate-feature diagnostics.
+- Approval-gated CPU experiment plans for Welch and paired t-tests, Mann–Whitney U, Pearson/Spearman correlation, chi-square, and Random Forest classification/regression baselines.
+- Reproducibility records containing dataset/configuration hashes, random seed, Python/package versions, metrics, and warnings.
+- Confidence intervals and multiple-comparison controls for supported statistical tests.
+
+### Manuscripts and publication exports
+- Revisioned manuscript documents with optimistic concurrency protection.
+- Manuscript synthesis candidates based on saved protocol, literature records, linked evidence, and completed experiment runs.
+- Citation references validated against project paper records.
+- Export formats: DOCX, LaTeX, and PDF.
+- Publication style profiles include IEEE conference, ACM article, Springer Nature journal, Elsevier journal, APA 7, Vancouver, PRISMA 2020, STROBE, and generic academic formats.
+- IEEE export uses an IEEE conference-oriented two-column layout and IEEEtran LaTeX class.
+- Publication-package generation includes manuscript formats, bibliography/source register, integrity report, checklist, and checksums, with approval gates.
+
+**Formatting profiles are starting points, not venue-compliance certification.** Authors must verify the target publisher's latest template, page limits, reference metadata, declarations, and submission requirements.
+
+## Sample E2E research run
+
+A browser-driven E2E run exercised a white-wine-quality research project using the UCI White Wine Quality dataset. It is included as an implementation test example, not as a peer-reviewed study or a validated scientific conclusion.
+
+![ResearchOS sample experiment metrics](docs/assets/e2e-sample-metrics.svg)
+
+| E2E stage | Recorded status |
+|---|---|
+| Registration and login | PASS |
+| Project creation | PASS |
+| Protocol approval | PASS |
+| Literature discovery and saving | PASS |
+| PDF ingestion and claim/evidence linking | PASS |
+| Dataset ingestion, EDA, and integrity checks | PASS |
+| Random Forest and Pearson experiments | PASS |
+| Durable workflow queue check | PASS |
+| Manuscript synthesis and publication package | WARN / PARTIAL |
+
+Recorded experiment snapshot:
+
+| Experiment | Recorded output |
+|---|---:|
+| Random Forest test R² | 0.4698 |
+| Random Forest test MAE | 0.4755 |
+| Random Forest test RMSE | 0.6454 |
+| Alcohol vs. quality Pearson r | 0.4356 |
+| Pearson 95% confidence interval | [0.4126, 0.4580] |
+| Pearson sample size | 4,898 |
+
+The E2E report recorded successful DOCX, LaTeX, and PDF exports. Manuscript synthesis explicitly warned that the result was a candidate synthesis: bibliographic metadata and abstracts were not verified passage-level evidence, and researcher interpretation was still required. The publication ZIP request was blocked because G5 findings approval for the exact manuscript revision was missing; the browser test also timed out while waiting for the download event.
+
+Do not interpret these metrics as evidence of state-of-the-art performance. The Random Forest is a baseline, not a tuned or externally validated model. Correlation does not establish causation.
+
+### Example artifacts
+
+The `docs/examples/` directory documents the expected locations for the original generated artifacts:
+
+- Generated manuscript PDF: `docs/examples/researchos-manuscript-v1.pdf`
+- Sanitized E2E JSON report: `docs/examples/e2e-report.json`
+
+The exact PDF binary and JSON report are not included in this commit. Add the original PDF and a sanitized JSON report at those paths to make the links available. See [example artifact instructions](docs/examples/README.md). Do not commit credentials, tokens, private local paths, user data, or private datasets.
+
+## System architecture
+
+ResearchOS is organized as a React researcher workspace, a FastAPI application, domain services, academic-provider adapters, bounded analysis services, and durable workflow orchestration.
+
+```text
+┌───────────────────────────────────────────────────────┐
+│             React + TypeScript Research UI            │
+│ Projects · Literature · Evidence · Data · Manuscripts │
+└───────────────────────────┬───────────────────────────┘
+                            │ HTTP / JSON
+┌───────────────────────────▼───────────────────────────┐
+│                  FastAPI application                  │
+│ Authentication · Project RBAC · API validation        │
+└───────────────────────────┬───────────────────────────┘
+                            │
+┌───────────────────────────▼───────────────────────────┐
+│                   Domain services                     │
+│ Planning · Literature · Evidence · Dataset · Analysis │
+│ Experiments · Manuscripts · Publication exports       │
+└──────────────┬────────────────────────┬───────────────┘
+               │                        │
+┌──────────────▼──────────┐  ┌──────────▼───────────────┐
+│ Academic provider       │  │ Durable workflow worker  │
+│ adapters + optional LLM │  │ checkpoints · retries   │
+│ Crossref/OpenAlex/etc.  │  │ cancellation · approvals│
+└─────────────────────────┘  └──────────────────────────┘
+               │                        │
+┌──────────────▼────────────────────────▼───────────────┐
+│ PostgreSQL · SQLite (local/test) · Redis · file store │
+│ Migrations · provenance · experiment records · audit  │
+└───────────────────────────────────────────────────────┘
+```
+
+### Technology stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | React 18, TypeScript, Vite |
+| Backend/API | Python 3.12+, FastAPI, Pydantic |
+| Workflow orchestration | LangGraph, durable worker and checkpoint store |
+| Persistence | PostgreSQL, SQLAlchemy 2, Alembic; SQLite for local/test use |
+| Queue/rate limiting | Redis |
+| Academic integrations | Crossref, OpenAlex, arXiv, Europe PMC |
+| PDF and evidence processing | PyMuPDF, page-aware chunking, SHA-256 provenance |
+| Data and ML | PyArrow, SciPy, scikit-learn, bounded Python analysis |
+| Document generation | python-docx, ReportLab, LaTeX/IEEEtran |
+| Runtime and CI | Docker Compose, Podman Compose, GitHub Actions |
+
+The repository architecture and product requirements are documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PRD.md](docs/PRD.md).
+
+## Implementation status
+
+ResearchOS is an active MVP, not a finished autonomous scientist or a production-certified publication platform.
+
+| Area | Current state |
+|---|---|
+| Authentication and project workspace | Implemented |
+| Academic metadata discovery and candidate screening | Implemented initial provider workflows |
+| PDF ingestion and page-aware evidence | Implemented; retrieval is lexical |
+| Research claims and evidence relations | Implemented with researcher assessment required |
+| Dataset ingestion, lineage, EDA, quality checks, and splits | Implemented initial workflows |
+| Approval-gated statistical and ML baselines | Implemented bounded CPU methods |
+| Durable literature workflow | Implemented initial worker/checkpoint lifecycle |
+| Manuscript revisions and DOCX/LaTeX/PDF export | Implemented initial workflow |
+| Manuscript synthesis | Candidate synthesis; evidence review and researcher interpretation required |
+| Publication package | Implemented with G5/G6 approval requirements; E2E attempt not completed |
+| Semantic/hybrid retrieval and evaluated reranking | Not yet complete |
+| Full multi-agent autonomous research across all disciplines | Roadmap / not complete |
+| Production security, backups, monitoring, and deployment hardening | Not complete |
+
+For the detailed milestone plan and acceptance criteria, see [docs/AUTONOMOUS_RESEARCH_ROADMAP.md](docs/AUTONOMOUS_RESEARCH_ROADMAP.md). For task history, see [TASK_EXECUTION.md](TASK_EXECUTION.md) and [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md).
+
+## Getting started
+
+### Prerequisites
+
+- Python 3.12+
+- Node.js 22+
+- Docker Engine/Desktop or Podman with a Compose provider
+- Git
+
+### Run the full stack with Docker Compose
+
+From the repository root:
+
+```bash
+docker compose up --build
+```
+
+Services:
+
+- Frontend: http://localhost:5173
+- API: http://localhost:8000
+- OpenAPI docs: http://localhost:8000/docs
+- Health: http://localhost:8000/health
+
+The Compose stack provisions the web app, API, PostgreSQL, Redis, and the workflow worker. Default Compose credentials are for local development only.
+
+### Run the backend locally
 
 ```bash
 cd backend
 python -m venv .venv
-# Windows: .venv\\Scripts\\activate
-# macOS/Linux: source .venv/bin/activate
-pip install -e '.[dev]'
+
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
+
+# macOS / Linux
+source .venv/bin/activate
+
+pip install -e ".[dev]"
 docker compose -f ../docker-compose.yml up -d redis
 uvicorn app.main:app --reload
 ```
 
-Open http://localhost:8000/docs or check http://localhost:8000/health.
+When running from `backend/`, copy the root `.env.example` to `backend/.env` and configure the required values. Never commit secrets.
 
-When running the backend from `backend/`, copy the root `.env.example` to `backend/.env` for configuration. Never commit secrets, private PDFs, or research datasets.
-
-## Run with Docker or Podman
-
-Docker Compose starts the React web app, API, PostgreSQL, and Redis services. The bundled database credentials are for local development only.
-
-```bash
-# Docker
-docker compose up --build
-
-# Podman (requires a running Podman machine and a Compose provider)
-podman machine start
-podman compose -f podman-compose.yml up --build
-```
-
-Web app: http://localhost:5173
-API: http://localhost:8000
-OpenAPI docs: http://localhost:8000/docs
-
-## Frontend development
+### Run the frontend locally
 
 ```bash
 cd frontend
@@ -81,102 +264,122 @@ npm install
 npm run dev
 ```
 
-The Vite app defaults to `http://localhost:5173` and uses `VITE_API_URL` to locate the API. The default value is `http://localhost:8000/api/v1`.
+The Vite app defaults to http://localhost:5173 and uses `VITE_API_URL` to locate the API. The default API base is `http://localhost:8000/api/v1`.
 
-## API endpoints (starter)
-
-- `GET /health`
-- `POST /api/v1/projects`
-- `GET /api/v1/projects`
-- `GET /api/v1/projects/{project_id}`
-- `POST /api/v1/projects/{project_id}/papers`
-- `GET /api/v1/projects/{project_id}/papers`
-- `GET /api/v1/search/papers?q=research+topic&source=crossref&page=1&per_page=10` — provider can be `crossref`, `openalex`, `arxiv`, or `europe_pmc`
-- `POST /api/v1/projects/{project_id}/papers/import` — save normalized search result; duplicate DOI returns 409
-- `POST /api/v1/projects/{project_id}/notes`
-- `GET /api/v1/projects/{project_id}/notes`
-- `POST /api/v1/projects/{project_id}/literature/reviews` — run and persist LangGraph literature discovery
-- `POST /api/v1/projects/{project_id}/research-plans` — create a versioned research protocol draft
-- `POST /api/v1/projects/{project_id}/research-workflows` — enqueue durable literature discovery; requires approval of the exact protocol version
-- `GET /api/v1/projects/{project_id}/research-workflows` and `GET /api/v1/projects/{project_id}/research-workflows/{workflow_id}` — inspect workflow state
-- `GET /api/v1/projects/{project_id}/research-workflows/{workflow_id}/events` and `/checkpoints` — inspect lifecycle events and immutable stage checkpoints
-- `GET /api/v1/projects/{project_id}/research-workflows/{workflow_id}/candidates` — inspect persisted literature candidates and screening status
-- `POST /api/v1/projects/{project_id}/research-workflows/{workflow_id}/candidates/{candidate_id}/decision` — include, exclude, or mark a candidate uncertain with researcher rationale
-- `POST /api/v1/projects/{project_id}/research-workflows/{workflow_id}/decision` — owner approval, change request, or rejection of the literature-discovery milestone
-- `POST /api/v1/projects/{project_id}/research-workflows/{workflow_id}/cancel` and `/retry` — cancel or requeue eligible failed workflows
-- `GET /api/v1/projects/{project_id}/research-plans` and `GET /api/v1/projects/{project_id}/research-plans/{plan_id}` — list and retrieve protocol versions
-- `POST /api/v1/projects/{project_id}/research-plans/{plan_id}/revisions` — create a new immutable protocol version (blocked while the current version awaits approval)
-- `POST /api/v1/projects/{project_id}/approvals` — request milestone approval for an exact research-plan version and SHA-256 digest
-- `GET /api/v1/projects/{project_id}/approvals` — list milestone decisions
-- `POST /api/v1/projects/{project_id}/approvals/{approval_id}/decision` — project-owner approval, change request, or rejection
-- `GET /api/v1/projects/{project_id}/literature/reviews` — list literature workflows
-- `GET /api/v1/projects/{project_id}/literature/reviews/{workflow_id}` — retrieve a saved workflow
-- `POST /api/v1/projects/{project_id}/datasets/upload` — validate and register a CSV, Parquet, JSON, JSONL, or XLSX dataset
-- `GET /api/v1/projects/{project_id}/datasets` — list dataset metadata and inferred schemas
-- `GET /api/v1/projects/{project_id}/datasets/{dataset_id}` — retrieve dataset metadata
-- `POST /api/v1/projects/{project_id}/datasets/{dataset_id}/analysis` — run descriptive EDA
-- `GET /api/v1/projects/{project_id}/datasets/{dataset_id}/data-card` and `/schema-drift` — inspect dataset provenance and compare adjacent versions
-- `POST /api/v1/projects/{project_id}/datasets/{dataset_id}/validation` — save integrity and leakage diagnostics
-- `POST /api/v1/projects/{project_id}/datasets/{dataset_id}/splits` — create deterministic random, group-aware, or temporal split manifests
-- `POST /api/v1/projects/{project_id}/literature/source-quality` and `GET .../literature/source-quality` — assess and list source metadata/update checks
-- `GET /api/v1/projects/{project_id}/documents/{document_id}/evidence-candidates` — retrieve exact, unreviewed method/results/limitations passage candidates
-- `POST /api/v1/projects/{project_id}/experiments` — create a predefined statistical/model experiment after exact protocol and G3 dataset/split approvals
-- `POST /api/v1/projects/{project_id}/experiments/{experiment_id}/run` — execute only after G4 approval of the exact experiment hash
-- `GET /api/v1/projects/{project_id}/experiments` and `/experiments/{experiment_id}/runs` — inspect experiment plans and reproducibility records
-- `GET /api/v1/projects/{project_id}/datasets/{dataset_id}/analysis` — retrieve saved EDA runs
-- `POST /api/v1/projects/{project_id}/manuscripts` — create a revisioned manuscript
-- `GET /api/v1/projects/{project_id}/manuscripts` — list manuscripts
-- `GET /api/v1/projects/{project_id}/manuscripts/{manuscript_id}` — retrieve a manuscript
-- `PUT /api/v1/projects/{project_id}/manuscripts/{manuscript_id}` — save a new manuscript revision
-- `GET /api/v1/projects/{project_id}/manuscripts/{manuscript_id}/integrity` — validate project paper IDs
-- `POST /api/v1/projects/{project_id}/manuscripts/{manuscript_id}/export` — export DOCX, LaTeX, or PDF
-- `POST /api/v1/projects/{project_id}/manuscripts/synthesize` — synthesize candidate sections from approved protocol, literature, linked evidence and completed runs
-- `POST /api/v1/projects/{project_id}/manuscripts/{manuscript_id}/publication-package` — create a G5-gated ZIP with manuscript formats, BibTeX, source register, integrity report, checklist and checksums; requests G6 approval
-- `POST /api/v1/projects/{project_id}/papers/upload` — store a PDF and create page-provenance chunks
-- `GET /api/v1/projects/{project_id}/documents` — list uploaded document metadata
-- `GET /api/v1/projects/{project_id}/documents/{document_id}/chunks` — inspect extracted chunks with page/offset provenance
-- `GET /api/v1/projects/{project_id}/evidence/search?q=methods&limit=8` — bounded lexical search across project PDF chunks
-- `POST /api/v1/projects/{project_id}/claims` — create a research claim or hypothesis
-- `GET /api/v1/projects/{project_id}/claims` — list project claims
-- `POST /api/v1/projects/{project_id}/claims/{claim_id}/evidence` — attach a source chunk and proposed relation
-- `GET /api/v1/projects/{project_id}/claims/{claim_id}/evidence` — show linked passages, page provenance, and evidence counts
-- `POST /api/v1/projects/{project_id}/documents/{document_id}/analysis` — optionally analyze up to 60 stored chunks; returns 503 when provider key is not configured
-- `GET /api/v1/projects/{project_id}/documents/{document_id}/analysis` — list persisted candidate analyses
-
-## Podman deployment
-
-Install Podman Desktop (Windows/macOS), then install the `podman-compose` provider (`pip install podman-compose`) if it is not already available. On Linux, install Podman Engine and `podman-compose`. Then run:
+### Run with Podman
 
 ```bash
 podman machine start
-podman-compose -f podman-compose.yml up --build -d
-podman-compose -f podman-compose.yml ps
+podman compose -f podman-compose.yml up --build -d
+podman compose -f podman-compose.yml ps
 ```
 
-On Linux without a Podman machine, omit `podman machine start`. API liveness/readiness: `/health/live` and `/health/ready`; API docs: `http://localhost:8000/docs`; frontend: `http://localhost:5173`. Builds use `backend/Containerfile` and `frontend/Containerfile`.
+On Linux without a Podman machine, omit the first command. Install a Compose provider if your Podman installation does not include one.
 
-## Next milestones
+### Run the workflow worker separately
 
-1. Extend Alembic migration coverage, add safe schema/data migration procedures, and validate production backup/restore and rollback operations.
-2. Production proxy configuration, Redis operations, auth recovery, and security hardening.
-3. pgvector embeddings, hybrid semantic retrieval, reranking, and evaluation.
-4. LLM-assisted claim extraction and grounded literature synthesis with researcher-confirmed assessments.
-5. Extend the initial LangGraph literature-discovery pipeline into durable workflows with checkpoints, retries, cancellation, and human approval.
-6. Dataset versioning, approved statistical test plans, reproducible execution, and experiment tracking.
-7. Extend manuscript editing with rich formatting, citation styles, source-to-claim support checks, and export validation.
-8. Frontend E2E/accessibility tests, workflow progress UI, backups, monitoring, and deployment.
+For a local backend process where the worker is not started by Compose:
 
-See [docs/PRD.md](docs/PRD.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/AUTONOMOUS_RESEARCH_ROADMAP.md](docs/AUTONOMOUS_RESEARCH_ROADMAP.md), and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+```bash
+cd backend
+python -m app.workflow_worker --poll-seconds 5
+```
 
-ResearchOS must not fabricate sources, citations, research data, or results. AI drafts need source traceability, uncertainty labels, and researcher review.
+## API overview
 
+The API is versioned under `/api/v1`. Interactive endpoint schemas are available at `/docs` when the service is running.
 
-## Scientific manuscript formats
+Major endpoint groups include:
 
-Manuscript export and publication-package generation support versioned starting profiles for IEEE conference, ACM article, Springer Nature journal, Elsevier journal, APA 7, Vancouver biomedical, PRISMA 2020, STROBE and generic academic manuscripts. IEEE exports use the IEEEtran conference class for LaTeX and a two-column PDF layout. Select the same profile for individual exports and the submission ZIP.
+- **Projects and identity:** registration, login, project creation, membership, and project-scoped access.
+- **Literature:** provider search, import, discovery workflows, candidate screening, and source-quality checks.
+- **Documents and evidence:** PDF upload, extracted chunks, evidence search, research claims, and claim-evidence links.
+- **Research planning:** protocol versions, milestone approval requests, approval decisions, and workflow status/events/checkpoints.
+- **Datasets:** upload, list/detail, EDA, data cards, schema drift, validation, and deterministic split manifests.
+- **Experiments:** approved experiment creation, execution, result history, and reproducibility records.
+- **Manuscripts:** create, revise, integrity checks, synthesis, DOCX/LaTeX/PDF export, and publication-package requests.
 
-Profiles provide structure and rendering defaults, not venue-specific compliance certification. Before submission, replace author/affiliation placeholders, verify the current target venue template and page limits, validate references against publisher records, complete reporting checklists and declarations, and obtain G5/G6 approvals for the exact manuscript revision.
+## Development and quality checks
 
-A revised manuscript requires a new G5 findings approval because approvals are bound to the exact revision and SHA-256 content hash. The publication ZIP remains blocked until the current revision is approved.
+Backend checks:
 
-The Podman Compose stack includes a dedicated durable workflow worker. It starts after API readiness and processes queued literature workflows; the frontend refreshes active workflow progress automatically.
+```bash
+cd backend
+pytest -q
+ruff check app tests
+```
+
+Frontend production build:
+
+```bash
+cd frontend
+npm ci
+npm run build
+```
+
+GitHub Actions runs the repository CI workflow on pushes and pull requests. Treat CI as the verification gate; do not mark a change as passing until the relevant workflow run has completed successfully.
+
+## Repository structure
+
+```text
+ResearchOS/
+├── backend/
+│   ├── app/                 # API, services, workflows, data and export logic
+│   ├── migrations/          # Alembic schema migrations
+│   └── tests/               # Backend unit and integration tests
+├── frontend/                # React + TypeScript + Vite application
+├── docs/
+│   ├── assets/              # README diagrams and sample metric visuals
+│   ├── examples/             # Locations and notes for E2E artifacts
+│   ├── ARCHITECTURE.md
+│   ├── PRD.md
+│   └── AUTONOMOUS_RESEARCH_ROADMAP.md
+├── .github/workflows/       # CI automation
+├── docker-compose.yml
+├── podman-compose.yml
+├── PROJECT_CONTEXT.md
+├── TASK_EXECUTION.md
+└── README.md
+```
+
+## Research integrity and responsible use
+
+ResearchOS is a research-support system. It does not replace domain expertise, statistical review, ethics approval, peer review, or author responsibility.
+
+- Never invent sources, DOI records, datasets, observations, model runs, or findings.
+- Distinguish metadata and abstracts from inspected full-text evidence.
+- Treat model-generated claims and evidence links as candidates until reviewed.
+- Preserve dataset, source, experiment, and manuscript provenance.
+- Report null, negative, and inconclusive results honestly.
+- Document assumptions, limitations, uncertainty, and threats to validity.
+- Verify all citations against authoritative publisher or registry records.
+- Obtain the required researcher approvals before treating a manuscript or package as final.
+- The researcher is responsible for authorship, ethics, disclosure, licensing, and external submission.
+
+## Roadmap
+
+The next development priorities include:
+
+1. Strengthen source-to-claim verification and semantic/hybrid retrieval evaluation.
+2. Complete dataset, experiment, findings, manuscript, and publication milestone workflows.
+3. Improve manuscript synthesis so every substantive claim is mapped to inspected evidence or actual experiment outputs.
+4. Expand experimental methods, uncertainty estimates, statistical validation, and isolated execution.
+5. Improve export fidelity, document rendering, and automated PDF/DOCX/LaTeX QA.
+6. Complete frontend E2E/accessibility coverage and workflow progress visibility.
+7. Complete production security review, backups, monitoring, deployment configuration, and operational runbooks.
+
+## Contributing
+
+Development currently happens on the existing `Development` branch. Keep `main` untouched unless a maintainer explicitly requests a release or merge. Read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), `PROJECT_CONTEXT.md`, and `TASK_EXECUTION.md` before making substantial changes.
+
+## License
+
+See [LICENSE](LICENSE).
+
+---
+
+<div align="center">
+
+**ResearchOS — make research traceable, reproducible, and reviewable.**
+
+</div>
