@@ -20,7 +20,7 @@ services:
     container_name: researchos-redis
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
-      - researchos_redis:/data
+      - researchos_redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -35,9 +35,9 @@ services:
     ports:
       - "8000:8000"
     depends_on:
-      postgres:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      postgres:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql+psycopg://researchos:researchos-dev-only@postgres:5432/researchos
@@ -55,6 +55,24 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  worker:
+    build:
+      context: ./backend
+    container_name: researchos-worker
+    command: ["python", "-m", "app.workflow_worker", "--poll-seconds", "5"]
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://researchos:researchos-dev-only@postgres:5432/researchos
+      AUTH_RATE_LIMIT_REDIS_URL: redis://redis:6379/0
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_DIR: /data/storage
+      ENVIRONMENT: development
+    volumes:
+      - researchos_data:/data
+    restart: unless-stopped
+
   frontend:
     build:
       context: ./frontend
@@ -70,5 +88,5 @@ services:
 
 volumes:
   researchos_data:
-  researchos_redis:
   researchos_postgres:
+  researchos_redis_data:
