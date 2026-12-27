@@ -279,9 +279,29 @@ def create_experiment(project_id: str, request: Request, data: ExperimentCreate)
     unknown_features = set(config["feature_columns"]) - available
     if unknown_features:
         raise HTTPException(422, f"Unknown feature columns: {', '.join(sorted(unknown_features))}")
+    if len(set(config["feature_columns"])) != len(config["feature_columns"]):
+        raise HTTPException(422, "Feature columns must be unique")
+    numeric_columns = {column["name"] for column in dataset["schema"]["columns"] if column["inferred_type"] in {"integer", "number"}}
+    if data.experiment_type in {"independent_t_test", "mann_whitney_u"}:
+        if not data.outcome_column or not data.group_column:
+            raise HTTPException(422, "These tests require outcome_column and group_column")
+        if data.outcome_column not in numeric_columns:
+            raise HTTPException(422, "The outcome column must be numeric")
+    elif data.experiment_type in {"paired_t_test", "pearson_correlation", "spearman_correlation"}:
+        if not data.first_column or not data.second_column:
+            raise HTTPException(422, "This test requires first_column and second_column")
+        if data.first_column not in numeric_columns or data.second_column not in numeric_columns:
+            raise HTTPException(422, "Both selected columns must be numeric")
+    elif data.experiment_type == "chi_square":
+        if not data.first_column or not data.second_column:
+            raise HTTPException(422, "Chi-square requires first_column and second_column")
     if data.experiment_type in {"classification_baseline", "regression_baseline"}:
         if not data.split_sha256 or not data.target_column or not data.feature_columns:
             raise HTTPException(422, "Baseline models require a persisted split manifest, target column, and feature columns")
+        if data.target_column in data.feature_columns:
+            raise HTTPException(422, "Target leakage: target_column must not appear in feature_columns")
+        if data.experiment_type == "regression_baseline" and data.target_column not in numeric_columns:
+            raise HTTPException(422, "Regression baseline requires a numeric target column")
         split_record = next((item for item in store.list_dataset_analyses(project_id, data.dataset_id)
                              if item["result"].get("split_sha256") == data.split_sha256
                              and item["result"].get("report_type") == "dataset_split"), None)
