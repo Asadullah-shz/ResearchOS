@@ -195,6 +195,12 @@ class LiteratureReviewResponse(BaseModel):
 class DatasetResponse(BaseModel):
     id: str
     project_id: str
+    dataset_group_id: str
+    version: int = Field(ge=1)
+    parent_dataset_id: str | None = None
+    source_url: str | None = None
+    license: str | None = None
+    provenance: dict = Field(default_factory=dict)
     filename: str
     sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
     byte_size: int = Field(gt=0)
