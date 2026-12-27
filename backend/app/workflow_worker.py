@@ -53,20 +53,26 @@ def process_one(worker_id: str) -> bool:
                 clear_lease=True,
                 retry_delay_seconds=None if terminal else min(60, 2 ** run["attempt"]),
                 finished=terminal,
+                expected_status="running",
+                lease_owner=worker_id,
             )
             add_event(workflow_id, "workflow_failed" if terminal else "workflow_retry_scheduled",
                       run["current_stage"], {"error": message, "attempt": run["attempt"], "max_attempts": run["max_attempts"]})
             logger.exception("Research workflow %s failed", workflow_id)
             return True
 
-    update_run(
+    updated = update_run(
         workflow_id,
         status="awaiting_approval",
         stage="literature_review_approval",
         progress=70,
         result=result,
         clear_lease=True,
+        expected_status="running",
+        lease_owner=worker_id,
     )
+    if not updated:
+        return True
     add_event(
         workflow_id,
         "approval_required",
