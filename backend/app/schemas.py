@@ -390,3 +390,10 @@ class ExperimentRunResponse(BaseModel):
     result: dict
     manifest: dict
     created_at: datetime
+
+
+class ManuscriptSynthesisRequest(BaseModel):
+    research_plan_id: str = Field(min_length=1, max_length=100)
+    research_plan_version: int = Field(ge=1)
+    experiment_ids: list[str] = Field(default_factory=list, max_length=50)
+    title: str | None = Field(default=None, min_length=3, max_length=300)
