@@ -1,4 +1,4 @@
-"""Deterministic exploratory summaries for registered CSV datasets."""
+"""Deterministic exploratory summaries for registered CSV and Parquet datasets."""
 from __future__ import annotations
 
 import csv
@@ -6,12 +6,34 @@ import math
 from collections import Counter
 from pathlib import Path
 from statistics import mean, median, stdev
+from typing import Iterable
+
+
+_NULLS = {"", "na", "n/a", "null", "none", "nan"}
+
+
+def _iter_rows(path: Path, max_rows: int) -> Iterable[dict]:
+    if path.suffix.lower() == ".parquet":
+        import pyarrow.parquet as pq
+
+        table = pq.read_table(path).slice(0, max_rows)
+        yield from table.to_pylist()
+        return
+
+    with path.open("r", encoding="utf-8-sig", newline="") as source:
+        reader = csv.DictReader(source)
+        for index, row in enumerate(reader):
+            if index >= max_rows:
+                break
+            yield row
 
 
 def analyze_dataset_file(file_path: str, column_schema: dict, max_rows: int = 100_000) -> dict:
     path = Path(file_path)
     if not path.is_file():
         raise FileNotFoundError("Dataset source file is unavailable")
+    if path.suffix.lower() not in {".csv", ".parquet"}:
+        raise ValueError("Unsupported dataset format for analysis")
 
     numeric_types = {"integer", "number"}
     numeric_names = {
@@ -27,27 +49,26 @@ def analyze_dataset_file(file_path: str, column_schema: dict, max_rows: int = 10
     missing_counts = {column["name"]: 0 for column in column_schema["columns"]}
     rows_analyzed = 0
 
-    with path.open("r", encoding="utf-8-sig", newline="") as source:
-        reader = csv.DictReader(source)
-        for row in reader:
-            if rows_analyzed >= max_rows:
-                break
-            rows_analyzed += 1
-            for column in column_schema["columns"]:
-                name = column["name"]
-                value = (row.get(name) or "").strip()
-                if value.casefold() in {"", "na", "n/a", "null", "none", "nan"}:
-                    missing_counts[name] += 1
-                    continue
-                if name in numeric_values:
-                    try:
-                        number = float(value)
-                        if math.isfinite(number):
-                            numeric_values[name].append(number)
-                    except ValueError:
+    for row in _iter_rows(path, max_rows):
+        rows_analyzed += 1
+        for column in column_schema["columns"]:
+            name = column["name"]
+            raw_value = row.get(name)
+            value = "" if raw_value is None else str(raw_value).strip()
+            if value.casefold() in _NULLS:
+                missing_counts[name] += 1
+                continue
+            if name in numeric_values:
+                try:
+                    number = float(value)
+                    if math.isfinite(number):
+                        numeric_values[name].append(number)
+                    else:
                         missing_counts[name] += 1
-                elif name in category_counts:
-                    category_counts[name][value] += 1
+                except ValueError:
+                    missing_counts[name] += 1
+            elif name in category_counts:
+                category_counts[name][value] += 1
 
     numeric_summary = []
     for name, values in numeric_values.items():
@@ -77,14 +98,16 @@ def analyze_dataset_file(file_path: str, column_schema: dict, max_rows: int = 10
             ],
         })
 
+    source_format = path.suffix.lower().lstrip(".")
     return {
         "status": "candidate_unreviewed",
+        "source_format": source_format,
         "rows_analyzed": rows_analyzed,
         "numeric_summary": numeric_summary,
         "categorical_summary": categorical_summary,
         "warnings": [
-            "Descriptive statistics are computed from the uploaded CSV only; they do not establish causality.",
-            "Column types are inferred heuristically and should be checked before interpreting results.",
+            f"Descriptive statistics are computed from the uploaded {source_format.upper()} dataset only; they do not establish causality.",
+            "Column types are inferred from file metadata or sampled values and should be checked before interpreting results.",
             "This analysis does not perform hypothesis testing, missing-data imputation, or model fitting.",
         ],
     }
