@@ -23,7 +23,8 @@ def sample():
 def test_docx_export_contains_sections_and_references(tmp_path):
     manuscript, papers = sample()
     path = export_manuscript(manuscript, papers, "docx", str(tmp_path / "paper.docx"))
-    text = "\n".join(p.text for p in Document(path).paragraphs)
+    document = Document(path)
+    text = "\n".join(p.text for p in document.paragraphs)
     assert "Evidence-Based Research" in text
     assert "Introduction" in text
     assert "A Relevant Study" in text

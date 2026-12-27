@@ -136,7 +136,7 @@ def _latex_export(manuscript: dict, references: list[dict], path: Path, template
                 lines.append(r"\noindent\footnotesize{" + _latex_escape(table_data["note"]) + "}")
     if references:
         lines.append(r"\begin{thebibliography}{99}")
-        lines.extend(_bibitem(p, numbers[p["id"]]) for p in references)
+        lines.extend(_bibitem(p, numbers[p["id"]], template["citation_style"]) for p in references)
         lines.append(r"\end{thebibliography}")
     lines.append(r"\end{document}")
     path.write_text("\n\n".join(lines) + "\n", encoding="utf-8")
@@ -156,11 +156,12 @@ def _docx_export(manuscript: dict, references: list[dict], path: Path, template:
     document = Document()
     section = document.sections[0]
     ieee = template["style"] == "ieee"
-    section.top_margin = section.bottom_margin = Inches(0.7 if ieee else 1)
-    section.left_margin = section.right_margin = Inches(0.7 if ieee else 1)
+    two_column = template["style"] in {"ieee", "acm"}
+    section.top_margin = section.bottom_margin = Inches(0.7 if two_column else 1)
+    section.left_margin = section.right_margin = Inches(0.7 if two_column else 1)
     normal = document.styles["Normal"]
     normal.font.name = "Times New Roman" if ieee or template["style"] == "apa7" else "Calibri"
-    normal.font.size = Pt(9 if ieee else 11)
+    normal.font.size = Pt(9 if two_column else 11)
     title = document.add_heading(manuscript["title"], 0)
     title.alignment = 1
     sections = sorted(manuscript["sections"], key=lambda item: item.get("order", 0))
@@ -204,7 +205,7 @@ def _docx_export(manuscript: dict, references: list[dict], path: Path, template:
         for paper in references:
             number = numbers[paper["id"]]
             document.add_paragraph(_reference_entry(paper, number, template["citation_style"]))
-    if ieee:
+    if two_column:
         _set_docx_columns(section, 2)
     document.save(path)
     return path
@@ -213,21 +214,22 @@ def _docx_export(manuscript: dict, references: list[dict], path: Path, template:
 def _pdf_export(manuscript: dict, references: list[dict], path: Path, template: dict) -> Path:
     styles = getSampleStyleSheet()
     ieee = template["style"] == "ieee"
+    two_column = template["style"] in {"ieee", "acm"}
     styles.add(ParagraphStyle(name="ResearchTitle", parent=styles["Title"], fontName="Times-Bold",
-                              fontSize=16 if ieee else 18, leading=19 if ieee else 22,
+                              fontSize=16 if two_column else 18, leading=19 if two_column else 22,
                               alignment=TA_CENTER, spaceAfter=10))
     styles.add(ParagraphStyle(name="ResearchBody", parent=styles["BodyText"], fontName="Times-Roman",
-                              fontSize=8 if ieee else 10, leading=9.5 if ieee else 14,
+                              fontSize=8 if two_column else 10, leading=9.5 if two_column else 14,
                               alignment=TA_JUSTIFY, spaceAfter=5))
     styles.add(ParagraphStyle(name="ResearchHeading", parent=styles["Heading2"], fontName="Times-Bold",
-                              fontSize=9 if ieee else 12, leading=11 if ieee else 15, spaceBefore=7, spaceAfter=4))
+                              fontSize=9 if two_column else 12, leading=11 if two_column else 15, spaceBefore=7, spaceAfter=4))
     styles.add(ParagraphStyle(name="ResearchSmall", parent=styles["BodyText"], fontName="Times-Roman",
-                              fontSize=7 if ieee else 9, leading=8.5 if ieee else 12, spaceAfter=3))
+                              fontSize=7 if two_column else 9, leading=8.5 if two_column else 12, spaceAfter=3))
     page_size = letter if template["style"] == "apa7" else A4
-    margin = 42 if ieee else 54
+    margin = 42 if two_column else 54
     doc = BaseDocTemplate(str(path), pagesize=page_size, leftMargin=margin, rightMargin=margin,
                           topMargin=margin, bottomMargin=margin)
-    if ieee:
+    if two_column:
         gap = 13
         width = (page_size[0] - 2 * margin - gap) / 2
         frames = [Frame(margin, margin, width, page_size[1]-2*margin, id="col1", leftPadding=2, rightPadding=2),
@@ -260,7 +262,7 @@ def _pdf_export(manuscript: dict, references: list[dict], path: Path, template: 
             data = [[Paragraph("<b>" + escape(str(value)) + "</b>", styles["ResearchSmall"]) for value in columns]]
             for row in table_data.get("rows", []):
                 data.append([Paragraph(escape(str(value)), styles["ResearchSmall"]) for value in row[:len(columns)]])
-            table_width = (page_size[0] - 2 * margin - 13) / 2 if ieee else page_size[0] - 2 * margin
+            table_width = (page_size[0] - 2 * margin - 13) / 2 if two_column else page_size[0] - 2 * margin
             table = Table(data, colWidths=[table_width / len(columns)] * len(columns), repeatRows=1, hAlign="LEFT")
             table.setStyle(TableStyle([
                 ("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
