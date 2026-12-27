@@ -70,6 +70,8 @@ export default function App() {
   const [experimentName, setExperimentName] = useState("Baseline experiment");
   const [experimentType, setExperimentType] = useState("classification_baseline");
   const [splitStrategy, setSplitStrategy] = useState("stratified");
+  const [splitGroupColumn, setSplitGroupColumn] = useState("");
+  const [splitTimeColumn, setSplitTimeColumn] = useState("");
   const [targetColumn, setTargetColumn] = useState("");
   const [featureColumns, setFeatureColumns] = useState("");
   const [outcomeColumn, setOutcomeColumn] = useState("");
@@ -503,6 +505,7 @@ export default function App() {
         method: "POST", body: JSON.stringify({
           seed: 42, train_fraction: 0.7, validation_fraction: 0.15, test_fraction: 0.15,
           strategy: splitStrategy, target_column: targetColumn || null,
+          group_column: splitGroupColumn || null, time_column: splitTimeColumn || null,
           feature_columns: featureColumns.split(",").map((item) => item.trim()).filter(Boolean),
         }),
       });
@@ -838,7 +841,7 @@ export default function App() {
             <label>Experiment type<select value={experimentType} onChange={(event) => setExperimentType(event.target.value)}><option value="classification_baseline">Classification baseline (Random Forest)</option><option value="regression_baseline">Regression baseline (Random Forest)</option><option value="independent_t_test">Welch independent t-test</option><option value="paired_t_test">Paired t-test</option><option value="mann_whitney_u">Mann–Whitney U</option><option value="pearson_correlation">Pearson correlation</option><option value="spearman_correlation">Spearman correlation</option><option value="chi_square">Chi-square independence test</option></select></label>
             <label>Experiment name<input value={experimentName} onChange={(event) => setExperimentName(event.target.value)} /></label>
             <label>Split strategy<select value={splitStrategy} onChange={(event) => setSplitStrategy(event.target.value)}><option value="stratified">Stratified (classification)</option><option value="random">Random</option><option value="group">Group-aware</option><option value="temporal">Temporal</option></select></label><label>Target column<input value={targetColumn} onChange={(event) => setTargetColumn(event.target.value)} placeholder="Required for baseline models" /></label>
-            <label>Feature columns (comma separated)<input value={featureColumns} onChange={(event) => setFeatureColumns(event.target.value)} placeholder="feature_a, feature_b" /></label>
+            <label>Split group column<input value={splitGroupColumn} onChange={(event) => setSplitGroupColumn(event.target.value)} placeholder="Required for group-aware splits" /></label><label>Split time column<input value={splitTimeColumn} onChange={(event) => setSplitTimeColumn(event.target.value)} placeholder="Required for temporal splits" /></label><label>Feature columns (comma separated)<input value={featureColumns} onChange={(event) => setFeatureColumns(event.target.value)} placeholder="feature_a, feature_b" /></label>
             <label>Outcome column<input value={outcomeColumn} onChange={(event) => setOutcomeColumn(event.target.value)} placeholder="For group comparison tests" /></label>
             <label>Group column<input value={groupColumn} onChange={(event) => setGroupColumn(event.target.value)} placeholder="For independent t-test / Mann–Whitney" /></label>
             <label>First column<input value={firstColumn} onChange={(event) => setFirstColumn(event.target.value)} placeholder="For paired, correlation or chi-square tests" /></label>
