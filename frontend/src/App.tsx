@@ -4,7 +4,7 @@ const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:8000/api/v1"
 type Project = { id: string; name: string; research_question?: string };
 type Candidate = { provider: "crossref" | "openalex"; provider_id: string; title: string; authors: string[]; abstract?: string; source_url?: string; doi?: string; year?: number; relevance_score: number; screening_rationale: string };
 type SavedPaper = { id: string; title: string; authors: string[]; year?: number; doi?: string };
-type Dataset = { id: string; filename: string; row_count: number; column_count: number; column_schema: { columns: { name: string; inferred_type: string; missing_count: number }[] } };
+type Dataset = { id: string; dataset_group_id: string; version: number; parent_dataset_id?: string | null; source_url?: string | null; license?: string | null; filename: string; row_count: number; column_count: number; column_schema: { columns: { name: string; inferred_type: string; missing_count: number }[] } };
 type Manuscript = { id: string; title: string; version: number; sections: { heading: string; body: string; order: number; citations: string[] }[] };
 type EvidenceChunk = { id: string; filename: string; page_number: number; content: string; relevance_score: number };
 type ResearchPlan = { id: string; project_id: string; version: number; status: "draft" | "awaiting_approval" | "approved" | "changes_requested"; content: { title: string; research_question: string; objectives: string[]; hypotheses: string[]; methodology: string; inclusion_criteria: string[]; exclusion_criteria: string[]; planned_outputs: string[]; assumptions: string[] }; content_sha256: string; created_at: string };
@@ -55,6 +55,8 @@ export default function App() {
   const [claimText, setClaimText] = useState("");
   const [claimId, setClaimId] = useState("");
   const [csv, setCsv] = useState<File | null>(null);
+  const [datasetSourceUrl, setDatasetSourceUrl] = useState("");
+  const [datasetLicense, setDatasetLicense] = useState("");
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [eda, setEda] = useState<Record<string, unknown> | null>(null);
   const [manuscript, setManuscript] = useState<Manuscript | null>(null);
@@ -420,7 +422,7 @@ export default function App() {
 
   async function uploadCsv(event: FormEvent) {
     event.preventDefault(); if (!csv) return;
-    const form = new FormData(); form.append("file", csv); setBusy(true); setError("");
+    const form = new FormData(); form.append("file", csv); form.append("source_url", datasetSourceUrl); form.append("license", datasetLicense); setBusy(true); setError("");
     try {
       const result = await api<Dataset>("/projects/" + projectId + "/datasets/upload", token, { method: "POST", body: form });
       setDataset(result); setEda(null); setNotice("Registered " + result.filename + " with " + result.row_count + " rows.");
@@ -647,8 +649,8 @@ export default function App() {
         </div>}
 
         {tab === "Datasets" && projectId && <div className="two-column">
-          <section className="panel"><p className="eyebrow">EXPERIMENTAL RESEARCH</p><h2>Register a dataset</h2><p className="muted">Validate CSV, Parquet, JSON, JSONL, or XLSX structure and infer column types from the source data.</p><form className="stack-form" onSubmit={uploadCsv}><label>CSV or Parquet file<input type="file" accept=".csv,.parquet,.json,.jsonl,.xlsx,text/csv,application/json,application/vnd.apache.parquet,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => setCsv(event.target.files?.[0] || null)} required /></label><button className="primary" disabled={busy || !csv}>Upload dataset</button></form>
-            {dataset && <div className="dataset-summary"><h3>{dataset.filename}</h3><p className="muted">{dataset.row_count.toLocaleString()} rows · {dataset.column_count} columns</p><button className="secondary" onClick={analyzeCsv} disabled={busy}>Run descriptive EDA</button><ul>{dataset.column_schema.columns.map((column) => <li key={column.name}><strong>{column.name}</strong><span>{column.inferred_type} · {column.missing_count} missing</span></li>)}</ul></div>}
+          <section className="panel"><p className="eyebrow">EXPERIMENTAL RESEARCH</p><h2>Register a dataset</h2><p className="muted">Validate CSV, Parquet, JSON, JSONL, or XLSX structure and infer column types from the source data.</p><form className="stack-form" onSubmit={uploadCsv}><label>Dataset file<input type="file" accept=".csv,.parquet,.json,.jsonl,.xlsx,text/csv,application/json,application/vnd.apache.parquet,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => setCsv(event.target.files?.[0] || null)} required /></label><label>Source URL (optional)<input type="url" value={datasetSourceUrl} onChange={(event) => setDatasetSourceUrl(event.target.value)} placeholder="Dataset repository or DOI URL" /></label><label>Dataset license (optional)<input value={datasetLicense} onChange={(event) => setDatasetLicense(event.target.value)} placeholder="e.g. CC BY 4.0" /></label><button className="primary" disabled={busy || !csv}>Upload dataset</button></form>
+            {dataset && <div className="dataset-summary"><h3>{dataset.filename} · v{dataset.version}</h3><p className="muted">{dataset.row_count.toLocaleString()} rows · {dataset.column_count} columns</p><p className="tiny muted">{dataset.license || "License not recorded"} · {dataset.source_url || "Source URL not recorded"}</p><button className="secondary" onClick={analyzeCsv} disabled={busy}>Run descriptive EDA</button><ul>{dataset.column_schema.columns.map((column) => <li key={column.name}><strong>{column.name}</strong><span>{column.inferred_type} · {column.missing_count} missing</span></li>)}</ul></div>}
           </section>
           <section className="panel"><h2>Exploratory analysis</h2>{eda ? <><p className="muted">Rows analyzed: {String(eda.rows_analyzed)}</p><h3>Numeric summaries</h3>{(eda.numeric_summary as Array<Record<string, unknown>> || []).map((item) => <div className="stat-row" key={String(item.column)}><strong>{String(item.column)}</strong><span>Mean {String(item.mean)} · Median {String(item.median)} · Range {String(item.minimum)}–{String(item.maximum)}</span></div>)}<h3>Categorical summaries</h3>{(eda.categorical_summary as Array<Record<string, unknown>> || []).map((item) => <div className="stat-row" key={String(item.column)}><strong>{String(item.column)}</strong><span>{String(item.distinct_count)} distinct values</span></div>)}<div className="info-note">Descriptive statistics do not establish causality.</div></> : <div className="empty-state compact"><p>Upload a dataset and run EDA to view summaries.</p></div>}</section>
         </div>}
