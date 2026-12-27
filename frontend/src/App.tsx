@@ -232,7 +232,15 @@ export default function App() {
     setWorkflows(items);
     if (selectedWorkflow) {
       const latest = items.find((item) => item.id === selectedWorkflow.id);
-      if (latest) setSelectedWorkflow(latest);
+      if (latest) {
+        setSelectedWorkflow(latest);
+        const [events, candidates] = await Promise.all([
+          api<WorkflowEvent[]>("/projects/" + projectId + "/research-workflows/" + latest.id + "/events", token),
+          api<LiteratureCandidate[]>("/projects/" + projectId + "/research-workflows/" + latest.id + "/candidates", token),
+        ]);
+        setWorkflowEvents(events);
+        setWorkflowCandidates(candidates);
+      }
     }
   }
 
