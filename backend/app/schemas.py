@@ -223,11 +223,19 @@ class DatasetAnalysisResponse(BaseModel):
     created_at: datetime
 
 
+class ManuscriptTable(BaseModel):
+    caption: str = Field(min_length=1, max_length=500)
+    columns: list[str] = Field(min_length=1, max_length=20)
+    rows: list[list[str]] = Field(default_factory=list, max_length=500)
+    note: str = Field(default="", max_length=2000)
+
+
 class ManuscriptSectionInput(BaseModel):
     heading: str = Field(min_length=1, max_length=250)
     body: str = Field(default="", max_length=50000)
     order: int = Field(default=0, ge=0, le=500)
     citations: list[str] = Field(default_factory=list, max_length=100)
+    tables: list[ManuscriptTable] = Field(default_factory=list, max_length=20)
 
 
 class ManuscriptCreate(BaseModel):

@@ -17,7 +17,7 @@ from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
 from reportlab.lib.pagesizes import A4, letter
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-from reportlab.platypus import BaseDocTemplate, Frame, PageTemplate, Paragraph, Spacer
+from reportlab.platypus import BaseDocTemplate, Frame, PageTemplate, Paragraph, Spacer, Table, TableStyle
 
 from app.publication_templates import get_template
 
@@ -107,6 +107,20 @@ def _latex_export(manuscript: dict, references: list[dict], path: Path, template
         body = body.replace("\n\n", r"\par\medskip " + "\n").replace("\n", r"\par " + "\n")
         body += _latex_escape(_section_citations(item, papers_by_id, numbers, template["citation_style"]))
         lines.append(body)
+        for table_data in item.get("tables", []):
+            columns = table_data.get("columns", [])
+            if not columns:
+                continue
+            lines.extend([r"\begin{table}[htbp]", r"\centering",
+                          r"\caption{" + _latex_escape(table_data.get("caption", "Results table")) + "}",
+                          r"\begin{tabular}{" + ("l" * len(columns)) + "}", r"\toprule"])
+            lines.append(" & ".join(_latex_escape(str(value)) for value in columns) + r" \\")
+            lines.append(r"\midrule")
+            for row in table_data.get("rows", []):
+                lines.append(" & ".join(_latex_escape(str(value)) for value in row) + r" \\")
+            lines.extend([r"\bottomrule", r"\end{tabular}", r"\end{table}"])
+            if table_data.get("note"):
+                lines.append(r"\noindent\footnotesize{" + _latex_escape(table_data["note"]) + "}")
     if references:
         lines.append(r"\begin{thebibliography}{99}")
         lines.extend(_bibitem(p, numbers[p["id"]]) for p in references)
@@ -156,6 +170,22 @@ def _docx_export(manuscript: dict, references: list[dict], path: Path, template:
                     document.add_paragraph(block)
             if citation:
                 document.add_paragraph(citation)
+        for table_data in item.get("tables", []):
+            columns = table_data.get("columns", [])
+            if not columns:
+                continue
+            document.add_paragraph(table_data.get("caption", "Results table"))
+            table = document.add_table(rows=1, cols=len(columns))
+            table.style = "Table Grid"
+            for index, value in enumerate(columns):
+                table.rows[0].cells[index].text = str(value)
+            for row in table_data.get("rows", []):
+                cells = table.add_row().cells
+                for index, value in enumerate(row[:len(columns)]):
+                    cells[index].text = str(value)
+            if table_data.get("note"):
+                note = document.add_paragraph("Note. " + table_data["note"])
+                note.style = "Caption"
     if references:
         document.add_heading("References", level=1)
         for paper in references:
@@ -213,6 +243,26 @@ def _pdf_export(manuscript: dict, references: list[dict], path: Path, template: 
         if body:
             body += escape(_section_citations(item, {p["id"]: p for p in references}, numbers, template["citation_style"]))
             story.append(Paragraph(body, styles["ResearchBody"]))
+        for table_data in item.get("tables", []):
+            columns = table_data.get("columns", [])
+            if not columns:
+                continue
+            story.append(Paragraph(escape(table_data.get("caption", "Results table")), styles["ResearchSmall"]))
+            data = [[Paragraph("<b>" + escape(str(value)) + "</b>", styles["ResearchSmall"]) for value in columns]]
+            for row in table_data.get("rows", []):
+                data.append([Paragraph(escape(str(value)), styles["ResearchSmall"]) for value in row[:len(columns)]])
+            table_width = (page_size[0] - 2 * margin - 13) / 2 if ieee else page_size[0] - 2 * margin
+            table = Table(data, colWidths=[table_width / len(columns)] * len(columns), repeatRows=1, hAlign="LEFT")
+            table.setStyle(TableStyle([
+                ("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
+                ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+            ]))
+            story.append(table)
+            if table_data.get("note"):
+                story.append(Paragraph("Note. " + escape(table_data["note"]), styles["ResearchSmall"]))
     if references:
         story.append(Paragraph("References", styles["ResearchHeading"]))
         for paper in references:

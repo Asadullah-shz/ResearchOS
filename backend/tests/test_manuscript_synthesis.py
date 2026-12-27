@@ -46,6 +46,7 @@ def test_synthesis_builds_scientific_structure_and_preserves_provenance():
     assert "[1]" in by_heading["II. Related Work"]["body"]
     assert "metadata" in by_heading["II. Related Work"]["body"]
     assert "0.47" in by_heading["VI. Results"]["body"]
+    assert by_heading["VI. Results"]["tables"][0]["columns"] == ["Experiment", "Split", "N", "MAE", "RMSE", "R-squared"]
     assert "run-1" in by_heading["VI. Results"]["experiment_run_ids"]
     assert "No causal inference" in by_heading["VII. Discussion"]["body"]
     evidence = by_heading["Evidence Traceability and Review Status"]

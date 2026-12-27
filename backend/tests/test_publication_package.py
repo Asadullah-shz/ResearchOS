@@ -36,6 +36,7 @@ def test_ieee_publication_package_contains_ieee_latex_and_profile_checklist(tmp_
         "version": 1, "sections": [
             {"heading": "Abstract", "body": "A test abstract.", "order": 1, "citations": []},
             {"heading": "I. Introduction", "body": "A test introduction.", "order": 2, "citations": []},
+            {"heading": "II. Related Work", "body": "Prior work.", "order": 2, "citations": []},
             {"heading": "Index Terms", "body": "research; reproducibility", "order": 3, "citations": []},
             {"heading": "III. Materials and Methods", "body": "Methods.", "order": 4, "citations": []},
             {"heading": "VI. Results", "body": "Results.", "order": 5, "citations": []},

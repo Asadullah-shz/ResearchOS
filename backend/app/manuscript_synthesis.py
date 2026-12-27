@@ -110,7 +110,7 @@ def build_evidence_grounded_sections(plan: dict, papers: list[dict], experiments
         "until passages have been reviewed and linked."
     )
 
-    run_records, run_ids, abstract_results = [], [], []
+    run_records, run_ids, abstract_results, metric_rows = [], [], [], []
     for experiment in experiments:
         for run in store.list_experiment_runs(project_id, experiment["id"]):
             if run["status"] != "completed":
@@ -118,6 +118,10 @@ def build_evidence_grounded_sections(plan: dict, papers: list[dict], experiments
             run_ids.append(run["id"])
             result = run.get("result") or {}
             run_records.append(_experiment_record(experiment, run))
+            for split_name in ("validation_metrics", "test_metrics"):
+                metrics = result.get(split_name)
+                if isinstance(metrics, dict):
+                    metric_rows.append([experiment.get("config", {}).get("name", experiment["id"]), split_name.replace("_", " ").title(), str(metrics.get("count", "n/a")), str(metrics.get("mae", "n/a")), str(metrics.get("rmse", "n/a")), str(metrics.get("r2", "n/a"))])
             compact = "; ".join(_metric_lines(result))
             if compact:
                 abstract_results.append(f"{experiment.get('config', {}).get('name', experiment['id'])}: {compact}")
@@ -183,6 +187,7 @@ def build_evidence_grounded_sections(plan: dict, papers: list[dict], experiments
         "A definitive conclusion is withheld until the researcher verifies the results, assesses robustness, completes "
         "the literature comparison and approves the interpretation."
     )
+    result_tables = ([{"caption": "Table I. Predictive performance of the recorded regression baseline.", "columns": ["Experiment", "Split", "N", "MAE", "RMSE", "R-squared"], "rows": metric_rows, "note": "Metrics are reproduced from the recorded run output. Lower MAE/RMSE and higher R-squared indicate better predictive performance; interpret against the study design and baseline warnings."}] if metric_rows else [])
     return [
         {"heading": "Abstract", "body": abstract_text, "order": 1, "citations": []},
         {"heading": "Index Terms", "body": "; ".join(keywords) if keywords else "Keywords require researcher selection.", "order": 2, "citations": []},
@@ -203,7 +208,7 @@ def build_evidence_grounded_sections(plan: dict, papers: list[dict], experiments
             "Document whether repeated rows represent legitimate repeated measurements or data duplication."
         ), "order": 7, "citations": []},
         {"heading": "V. Experimental Setup", "body": experiment_setup, "order": 8, "citations": []},
-        {"heading": "VI. Results", "body": results_body, "order": 9, "citations": [], "experiment_run_ids": run_ids},
+        {"heading": "VI. Results", "body": results_body, "order": 9, "citations": [], "experiment_run_ids": run_ids, "tables": result_tables},
         {"heading": "VII. Discussion", "body": discussion, "order": 10, "citations": [], "requires_researcher_review": True},
         {"heading": "VIII. Limitations and Threats to Validity", "body": "\n".join(f"- {item}" for item in limitations), "order": 11, "citations": []},
         {"heading": "IX. Conclusion", "body": conclusion, "order": 12, "citations": []},

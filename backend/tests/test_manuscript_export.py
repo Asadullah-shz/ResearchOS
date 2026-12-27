@@ -11,6 +11,7 @@ def sample():
             {"heading": "Abstract", "body": "Structured abstract content.", "order": 1, "citations": []},
             {"heading": "I. Introduction", "body": "A concise introduction.", "order": 2, "citations": ["paper-1"]},
             {"heading": "II. Methods", "body": "A reproducible method.", "order": 3, "citations": []},
+            {"heading": "III. Results", "body": "Recorded metrics.", "order": 4, "citations": [], "tables": [{"caption": "Table I. Model performance.", "columns": ["Model", "MAE"], "rows": [["Random Forest", "0.47"]], "note": "Test split."}]},
             {"heading": "Index Terms", "body": "machine learning; reproducibility", "order": 4, "citations": []},
         ],
     }
@@ -26,6 +27,8 @@ def test_docx_export_contains_sections_and_references(tmp_path):
     assert "Evidence-Based Research" in text
     assert "Introduction" in text
     assert "A Relevant Study" in text
+    assert len(document.tables) == 1
+    assert "Random Forest" in document.tables[0].cell(1, 0).text
 
 
 def test_ieee_latex_uses_ieeetran_class_and_numeric_references(tmp_path):
@@ -36,6 +39,8 @@ def test_ieee_latex_uses_ieeetran_class_and_numeric_references(tmp_path):
     assert r"\begin{IEEEkeywords}" in text
     assert r"\bibitem{ref1}" in text
     assert "[1]" in text
+    assert r"\begin{table}" in text
+    assert "Random Forest" in text
 
 
 def test_ieee_pdf_is_two_column_and_contains_manuscript_content(tmp_path):
@@ -47,6 +52,8 @@ def test_ieee_pdf_is_two_column_and_contains_manuscript_content(tmp_path):
     assert "Evidence-Based Research" in text
     assert "A Relevant Study" in text
     assert "Index Terms" in text
+    assert "Table I. Model performance." in text
+    assert "Random Forest" in text
 
 
 def test_apa_latex_uses_article_class(tmp_path):
