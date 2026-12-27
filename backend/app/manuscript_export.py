@@ -53,17 +53,30 @@ def _latex_escape(value: str) -> str:
     return "".join(replacements.get(ch, ch) for ch in value)
 
 
-def _bibitem(paper: dict, number: int) -> str:
+def _reference_entry(paper: dict, number: int, citation_style: str) -> str:
     authors = ", ".join(paper.get("authors") or ["Author unknown"])
+    year = paper.get("year") or "n.d."
+    prefix = f"[{number}] " if citation_style == "numeric" else ""
+    entry = f"{prefix}{authors} ({year}). {paper.get('title', 'Untitled')}."
+    if paper.get("doi"):
+        entry += f" https://doi.org/{paper['doi']}"
+    elif paper.get("source_url"):
+        entry += f" {paper['source_url']}"
+    return entry
+
+
+def _bibitem(paper: dict, number: int, citation_style: str) -> str:
+    authors = ", ".join(paper.get("authors") or ["Author unknown"])
+    year = paper.get("year") or "n.d."
     entry = f'{authors}, "{paper.get("title", "Untitled")}."'
-    if paper.get("year"):
-        entry += f", {paper['year']}."
     if paper.get("doi"):
         entry += f" doi: {paper['doi']}."
     elif paper.get("source_url"):
         entry += f" {paper['source_url']}."
+    if citation_style == "author_year":
+        label = authors.split(",")[0] + f" ({year})"
+        return rf"\bibitem[{_latex_escape(label)}]{{ref{number}}} {_latex_escape(entry)}"
     return rf"\bibitem{{ref{number}}} {_latex_escape(entry)}"
-
 
 def _latex_export(manuscript: dict, references: list[dict], path: Path, template: dict) -> Path:
     style = template["style"]
@@ -78,7 +91,7 @@ def _latex_export(manuscript: dict, references: list[dict], path: Path, template
         lines = [r"\documentclass[sigconf,review]{acmart}",
                  r"\title{" + _latex_escape(manuscript["title"]) + "}",
                  r"\author{Author name required}", r"\affiliation{\institution{Institution required}}",
-                 r"\begin{document}"]
+                 r"\begin{document}", r"\maketitle"]
     else:
         lines = [r"\documentclass[12pt]{article}", r"\usepackage[margin=1in]{geometry}",
                  r"\usepackage[T1]{fontenc}", r"\usepackage{hyperref}", r"\usepackage{booktabs}",
@@ -190,11 +203,7 @@ def _docx_export(manuscript: dict, references: list[dict], path: Path, template:
         document.add_heading("References", level=1)
         for paper in references:
             number = numbers[paper["id"]]
-            authors = ", ".join(paper.get("authors") or ["Author unknown"])
-            entry = f"[{number}] {authors} ({paper.get('year') or 'n.d.'}). {paper.get('title', 'Untitled')}."
-            if paper.get("doi"):
-                entry += f" https://doi.org/{paper['doi']}"
-            document.add_paragraph(entry)
+            document.add_paragraph(_reference_entry(paper, number, template["citation_style"]))
     if ieee:
         _set_docx_columns(section, 2)
     document.save(path)
@@ -267,10 +276,7 @@ def _pdf_export(manuscript: dict, references: list[dict], path: Path, template: 
         story.append(Paragraph("References", styles["ResearchHeading"]))
         for paper in references:
             number = numbers[paper["id"]]
-            authors = ", ".join(paper.get("authors") or ["Author unknown"])
-            entry = f"[{number}] {authors} ({paper.get('year') or 'n.d.'}). {paper.get('title', 'Untitled')}."
-            if paper.get("doi"):
-                entry += f" https://doi.org/{paper['doi']}"
+            entry = _reference_entry(paper, number, template["citation_style"])
             story.append(Paragraph(escape(entry), styles["ResearchSmall"]))
     doc.build(story)
     return path

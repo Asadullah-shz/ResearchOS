@@ -59,4 +59,6 @@ def test_ieee_pdf_is_two_column_and_contains_manuscript_content(tmp_path):
 def test_apa_latex_uses_article_class(tmp_path):
     manuscript, papers = sample()
     path = export_manuscript(manuscript, papers, "latex", str(tmp_path / "apa.tex"), "apa7_manuscript_v1")
-    assert r"\documentclass[12pt]{article}" in path.read_text(encoding="utf-8")
+    text = path.read_text(encoding="utf-8")
+    assert r"\documentclass[12pt]{article}" in text
+    assert r"\bibitem[A. Author (2025)]{ref1}" in text

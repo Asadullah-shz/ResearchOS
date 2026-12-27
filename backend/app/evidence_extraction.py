@@ -1,7 +1,7 @@
-"""Extract reviewable evidence-passage candidates from already-ingested PDF chunks.
+"""Extract reviewable evidence-passage candidates from ingested PDF chunks.
 
-The extractor preserves exact source text and offsets. It does not create claims or infer
-scientific conclusions; researchers must assess every candidate.
+Pattern matches are preferred; sufficiently long unmatched sentences are surfaced as
+general candidates so short or non-standard PDFs do not silently produce zero review items.
 """
 from __future__ import annotations
 
@@ -16,6 +16,8 @@ _PATTERNS = {
 
 
 def extract_evidence_candidates(chunks: list[dict], max_candidates: int = 100) -> list[dict]:
+    if max_candidates < 1:
+        raise ValueError("max_candidates must be at least 1")
     candidates = []
     seen = set()
     for chunk in chunks:
@@ -26,6 +28,8 @@ def extract_evidence_candidates(chunks: list[dict], max_candidates: int = 100) -
             if len(sentence) < 35 or len(sentence) > 1200:
                 continue
             labels = [name for name, pattern in _PATTERNS.items() if pattern.search(sentence)]
+            if not labels and len(sentence) >= 80:
+                labels = ["general"]
             if not labels:
                 continue
             key = (chunk.get("id"), sentence.casefold())
@@ -42,7 +46,8 @@ def extract_evidence_candidates(chunks: list[dict], max_candidates: int = 100) -
                 "text": sentence,
                 "candidate_categories": labels,
                 "status": "candidate_unreviewed",
-                "warning": "Pattern-based passage retrieval only; assess context, study design, and exact claim support.",
+                "warning": "Pattern-based passage retrieval with a general-sentence fallback; assess context, study design, and exact claim support.",
             })
-
+            if len(candidates) >= max_candidates:
+                return candidates
     return candidates

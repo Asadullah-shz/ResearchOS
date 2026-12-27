@@ -95,3 +95,7 @@ Do not increase the percentage for scaffolding alone. Re-score only when accepta
 - Added duplicate-row group and identical-feature/conflicting-target diagnostics. Duplicate rows are not silently deleted.
 - Added workflow worker to Podman Compose and active workflow polling in the frontend.
 - Verification is pending the branch CI run and a fresh local Podman E2E test. No journal-compliance certification or scientific validity claim is made by selecting a format profile.
+
+
+- Added structured result tables to manuscript sections and DOCX/LaTeX/PDF renderers; APA author-date bibliography labels now follow the selected citation style.
+- Evidence passage extraction now caps candidate count and includes a labelled general fallback for long passages when the pattern dictionary finds no match; candidate status remains unreviewed.

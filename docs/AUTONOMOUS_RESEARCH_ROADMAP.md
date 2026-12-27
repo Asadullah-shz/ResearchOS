@@ -198,3 +198,8 @@ A researcher can request a fresh G5 findings approval for a revised manuscript. 
 ## Workflow worker deployment
 
 Podman Compose includes a separate worker service running `python -m app.workflow_worker --poll-seconds 3`. The frontend polls active workflow state and events while a workflow is queued or running, so progress is not left at a stale initial 0% state. The worker waits for the API readiness check before processing jobs.
+
+
+### R6 structured result tables and evidence extraction fallback
+
+Completed experiment metrics are emitted as structured manuscript tables and rendered in DOCX, IEEE LaTeX and PDF exports. Tables retain the exact recorded split counts and metrics; the system does not invent missing values. Passage extraction retains pattern-specific categories and now provides a clearly marked general-candidate fallback for sufficiently long sentences when a PDF's terminology does not match the heuristics. All candidates remain unreviewed until a researcher assesses them.
