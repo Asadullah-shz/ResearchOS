@@ -6,10 +6,10 @@ class FakeStore:
         return [{"id": "claim-1", "claim_text": "Intervention changes the outcome"}]
 
     def claim_evidence_summary(self, project_id, claim_id):
-        return {"status": "mixed_evidence", "evidence_count": 2, "supporting_count": 1, "contradicting_count": 1}
+        return {"assessment_status": "mixed_evidence", "evidence_count": 2, "supporting_count": 1, "contradicting_count": 1}
 
     def list_claim_evidence(self, project_id, claim_id):
-        return [{"chunk_id": "chunk-a"}, {"chunk_id": "chunk-b"}]
+        return [{"chunk_id": "chunk-a", "filename": "study.pdf", "page_number": 2, "relation": "supports", "assessment": "researcher_assessed", "content": "The source passage reports a measured association."}, {"chunk_id": "chunk-b", "filename": "study.pdf", "page_number": 4, "relation": "contradicts", "assessment": "candidate", "content": "A contrasting result is reported."}]
 
     def list_experiment_runs(self, project_id, experiment_id):
         return [{
@@ -51,3 +51,5 @@ def test_synthesis_builds_scientific_structure_and_preserves_provenance():
     evidence = by_heading["Evidence Traceability and Review Status"]
     assert "mixed_evidence" in evidence["body"]
     assert evidence["evidence_chunk_ids"] == ["chunk-a", "chunk-b"]
+    assert "The source passage reports a measured association." in evidence["body"]
+    assert "page 2" in evidence["body"]

@@ -26,7 +26,7 @@ def build_publication_package(manuscript: dict, papers: list[dict], formats: lis
     }
     for claim in claims:
         summary = store.claim_evidence_summary(manuscript["project_id"], claim["id"])
-        integrity["claim_evidence"].append({"claim_id": claim["id"], "status": summary.get("status"), "evidence_count": summary.get("evidence_count", 0), "supporting_count": summary.get("supporting_count", 0), "contradicting_count": summary.get("contradicting_count", 0)})
+        integrity["claim_evidence"].append({"claim_id": claim["id"], "status": summary.get("assessment_status", summary.get("status", "unassessed")), "evidence_count": summary.get("evidence_count", 0), "supporting_count": summary.get("supporting_count", 0), "contradicting_count": summary.get("contradicting_count", 0)})
     bib_entries = []
     for i, paper in enumerate(cited, 1):
         key = f"researchos{i}"

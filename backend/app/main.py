@@ -670,10 +670,10 @@ def validate_manuscript_integrity(project_id: str, manuscript_id: str):
         links = store.list_claim_evidence(project_id, claim["id"])
         claim_reviews.append({
             "claim_id": claim["id"], "claim_text": claim["claim_text"],
-            "status": summary.get("status"), "evidence_count": summary.get("evidence_count", 0),
+            "status": summary.get("assessment_status", summary.get("status", "unassessed")), "evidence_count": summary.get("evidence_count", 0),
             "supporting_count": summary.get("supporting_count", 0),
             "contradicting_count": summary.get("contradicting_count", 0),
-            "source_passages": [{"chunk_id": link["chunk_id"], "filename": link["filename"], "page_number": link["page_number"], "relation": link["relation"], "assessment": link["assessment"]} for link in links],
+            "source_passages": [{"chunk_id": link["chunk_id"], "filename": link["filename"], "page_number": link["page_number"], "passage_text": link.get("content", ""), "relation": link["relation"], "assessment": link["assessment"]} for link in links],
         })
     unsupported_claims = [item["claim_id"] for item in claim_reviews if item["evidence_count"] == 0]
     contradictory_claims = [item["claim_id"] for item in claim_reviews if item["contradicting_count"] > 0]
