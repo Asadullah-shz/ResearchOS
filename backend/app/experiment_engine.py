@@ -118,9 +118,21 @@ def _run_statistical(config: dict, rows: list[dict]) -> dict:
         left, right = zip(*pairs)
         test = stats.pearsonr(left, right) if method == "pearson_correlation" else stats.spearmanr(left, right)
         pvalue = float(test.pvalue)
+        coefficient = float(test.statistic)
+        confidence_interval = None
+        if method == "pearson_correlation":
+            clipped = min(max(coefficient, -0.999999999), 0.999999999)
+            z_value = math.atanh(clipped)
+            standard_error = 1 / math.sqrt(len(pairs) - 3)
+            critical = float(stats.norm.ppf(1 - alpha / 2))
+            confidence_interval = [math.tanh(z_value - critical * standard_error),
+                                  math.tanh(z_value + critical * standard_error)]
         return {"method": method, "test_name": "Pearson correlation" if method == "pearson_correlation" else "Spearman rank correlation",
-                "n": len(pairs), "coefficient": float(test.statistic),
-                "p_value": pvalue, "alpha": alpha, "reject_null": pvalue < alpha,
+                "n": len(pairs), "coefficient": coefficient,
+                "p_value": pvalue, "requested_alpha": requested_alpha, "effective_alpha": alpha,
+                "correction": correction, "comparison_count": comparison_count, "reject_null": pvalue < alpha,
+                "confidence_interval": confidence_interval,
+                "confidence_level": 1 - alpha if confidence_interval else None,
                 "interpretation": "Correlation does not establish causation."}
 
     if method == "chi_square":
@@ -134,9 +146,14 @@ def _run_statistical(config: dict, rows: list[dict]) -> dict:
         table = [[sum(1 for row in rows if str(row.get(first)) == a and str(row.get(second)) == b) for b in right_labels] for a in left_labels]
         test = stats.chi2_contingency(table, correction=False)
         pvalue = float(test.pvalue)
+        total = sum(sum(row) for row in table)
+        denominator = total * min(len(left_labels) - 1, len(right_labels) - 1)
+        cramers_v = math.sqrt(float(test.statistic) / denominator) if denominator > 0 else None
         return {"method": method, "test_name": "Pearson chi-square test of independence",
-                "n": sum(sum(row) for row in table), "statistic": float(test.statistic),
-                "degrees_of_freedom": int(test.dof), "p_value": pvalue, "alpha": alpha,
+                "n": total, "statistic": float(test.statistic), "cramers_v": cramers_v,
+                "degrees_of_freedom": int(test.dof), "p_value": pvalue,
+                "requested_alpha": requested_alpha, "effective_alpha": alpha,
+                "correction": correction, "comparison_count": comparison_count,
                 "reject_null": pvalue < alpha, "expected_frequencies": test.expected_freq.tolist(),
                 "warnings": ["Inspect expected cell counts; sparse tables may violate chi-square approximation assumptions."]}
 
