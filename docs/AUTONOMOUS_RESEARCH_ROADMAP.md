@@ -111,7 +111,7 @@ Any stage may enter `FAILED`, `CANCELLED`, or `NEEDS_RESEARCHER_INPUT`. Retryabl
 
 ### R4 — Dataset acquisition and stewardship
 - Target: CSV, Parquet, XLSX, JSON/JSONL ingestion; immutable dataset versions; source/license/provenance; data cards; schema drift, missingness, duplicates, leakage and train/validation/test split checks; license-aware acquisition.
-- Implemented: five-format ingestion and descriptive EDA; immutable filename-grouped dataset lineage; source/license/uploader/hash provenance; data-card and schema-drift APIs; missingness, duplicate-row, constant-column and possible-identifier diagnostics; deterministic random, group-aware and temporal split manifests; target-in-feature validation and cross-partition duplicate-feature warnings.
+- Implemented: five-format ingestion and descriptive EDA; immutable filename-grouped dataset lineage; source/license/uploader/hash provenance; data-card and schema-drift APIs; missingness, duplicate-row, constant-column and possible-identifier diagnostics; deterministic random, stratified, group-aware and temporal split manifests; target-in-feature validation and cross-partition duplicate-feature warnings.
 - Dataset versions and split manifests can be submitted for exact-hash G3 owner approval before experiment planning.
 - Remaining: external dataset repository discovery/acquisition, license compatibility automation, dataset-specific validation rules, stronger entity/time leakage detection, and review of split stratification/class balance.
 
