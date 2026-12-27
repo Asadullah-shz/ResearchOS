@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="760" viewBox="0 0 1400 760" role="img" aria-labelledby="title desc">
+<title id="title">ResearchOS E2E sample experiment metrics</title><desc id="desc">Recorded white wine quality Random Forest baseline metrics and Pearson correlation from the current E2E report.</desc>
+<rect width="1400" height="760" rx="28" fill="#f8fafc"/><text x="80" y="90" fill="#0f172a" font-family="Arial" font-size="38" font-weight="700">Sample E2E experiment outputs</text><text x="80" y="135" fill="#475569" font-family="Arial" font-size="21">UCI White Wine Quality · recorded baseline run · illustrative report snapshot</text>
+<g font-family="Arial"><text x="80" y="225" fill="#0f172a" font-size="25" font-weight="700">Random Forest regression baseline</text>
+<text x="80" y="285" fill="#334155" font-size="21">Test R²</text><rect x="260" y="258" width="800" height="38" rx="8" fill="#e2e8f0"/><rect x="260" y="258" width="376" height="38" rx="8" fill="#0ea5e9"/><text x="1080" y="286" fill="#0f172a" font-size="22" font-weight="700">0.4698</text>
+<text x="80" y="365" fill="#334155" font-size="21">Test MAE</text><rect x="260" y="338" width="800" height="38" rx="8" fill="#e2e8f0"/><rect x="260" y="338" width="381" height="38" rx="8" fill="#14b8a6"/><text x="1080" y="366" fill="#0f172a" font-size="22" font-weight="700">0.4755</text>
+<text x="80" y="445" fill="#334155" font-size="21">Test RMSE</text><rect x="260" y="418" width="800" height="38" rx="8" fill="#e2e8f0"/><rect x="260" y="418" width="516" height="38" rx="8" fill="#8b5cf6"/><text x="1080" y="446" fill="#0f172a" font-size="22" font-weight="700">0.6454</text>
+<line x1="80" y1="505" x2="1320" y2="505" stroke="#cbd5e1" stroke-width="2"/>
+<text x="80" y="570" fill="#0f172a" font-size="25" font-weight="700">Pearson correlation: alcohol vs. quality</text>
+<text x="80" y="625" fill="#334155" font-size="21">r = 0.4356</text><text x="360" y="625" fill="#334155" font-size="21">95% CI [0.4126, 0.4580]</text><text x="850" y="625" fill="#334155" font-size="21">n = 4,898</text>
+<text x="80" y="700" fill="#64748b" font-size="17">Snapshot values from report.json. Baseline only; not externally validated or a publication claim.</text></g></svg>
