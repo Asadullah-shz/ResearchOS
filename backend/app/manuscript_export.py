@@ -17,7 +17,7 @@ from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
 from reportlab.lib.pagesizes import A4, letter
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-from reportlab.platypus import BaseDocTemplate, Frame, PageTemplate, Paragraph, Spacer, Table, TableStyle
+from reportlab.platypus import (BaseDocTemplate, Frame, PageTemplate, Paragraph, Spacer, Table, TableStyle, ListFlowable, ListItem, Preformatted)
 
 from app.publication_templates import get_template
 
@@ -211,6 +211,106 @@ def _docx_export(manuscript: dict, references: list[dict], path: Path, template:
     return path
 
 
+
+def _markdown_inline(value: str) -> str:
+    """Convert a safe subset of Markdown inline syntax to ReportLab paragraph markup."""
+    text = escape(value)
+    text = re.sub(
+        r"\[([^\]]+)\]\((https?://[^\s)]+)\)",
+        lambda match: f'<link href="{match.group(2)}" color="blue">{match.group(1)}</link>',
+        text,
+    )
+    text = re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: f"<b>{m.group(1) or m.group(2)}</b>", text)
+    text = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)|(?<!_)_([^_\n]+)_(?!_)",
+                  lambda m: f"<i>{m.group(1) or m.group(2)}</i>", text)
+    text = re.sub(r"\x60([^\x60\n]+)\x60", r'<font name="Courier">\1</font>', text)
+    return text
+
+
+def _markdown_flowables(value: str, styles) -> list:
+    """Render manuscript Markdown as semantic PDF paragraphs, lists and code blocks."""
+    lines = (value or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    story: list = []
+    paragraph: list[str] = []
+    list_items: list[str] = []
+    list_kind: str | None = None
+    code_lines: list[str] | None = None
+
+    def flush_paragraph() -> None:
+        if paragraph:
+            content = "<br/>".join(_markdown_inline(line.strip()) for line in paragraph)
+            story.append(Paragraph(content, styles["ResearchBody"]))
+            paragraph.clear()
+
+    def flush_list() -> None:
+        nonlocal list_kind
+        if list_items:
+            items = [ListItem(Paragraph(_markdown_inline(item), styles["ResearchBody"]),
+                             leftIndent=10, bulletColor=colors.black) for item in list_items]
+            story.append(ListFlowable(items, bulletType="bullet" if list_kind == "bullet" else "1",
+                                      start="1", leftIndent=15, bulletFontName="Times-Roman",
+                                      bulletFontSize=7, spaceAfter=4))
+            list_items.clear()
+        list_kind = None
+
+    fence = chr(96) * 3
+    for raw in lines:
+        line = raw.strip()
+        if code_lines is not None:
+            if line.startswith(fence):
+                story.append(Preformatted("\n".join(code_lines), styles["ResearchCode"]))
+                code_lines = None
+            else:
+                code_lines.append(raw)
+            continue
+        if line.startswith(fence):
+            flush_paragraph()
+            flush_list()
+            code_lines = []
+            continue
+        if not line:
+            flush_paragraph()
+            flush_list()
+            continue
+
+        heading = re.match(r"^(#{1,6})\s+(.+?)\s*#*$", line)
+        if heading:
+            flush_paragraph()
+            flush_list()
+            level = min(len(heading.group(1)), 3)
+            story.append(Paragraph(_markdown_inline(heading.group(2)),
+                                   styles[f"ResearchMarkdownH{level}"]))
+            continue
+
+        bullet = re.match(r"^(?:[-+*])\s+(.+)$", line)
+        numbered = re.match(r"^\d+[.)]\s+(.+)$", line)
+        if bullet or numbered:
+            flush_paragraph()
+            kind = "bullet" if bullet else "number"
+            if list_kind and list_kind != kind:
+                flush_list()
+            list_kind = kind
+            list_items.append((bullet or numbered).group(1))
+            continue
+
+        quote = re.match(r"^>\s?(.*)$", line)
+        if quote:
+            flush_paragraph()
+            flush_list()
+            story.append(Paragraph("<i>" + _markdown_inline(quote.group(1)) + "</i>",
+                                   styles["ResearchBody"]))
+            continue
+
+        flush_list()
+        paragraph.append(line)
+
+    if code_lines is not None:
+        story.append(Preformatted("\n".join(code_lines), styles["ResearchCode"]))
+    flush_paragraph()
+    flush_list()
+    return story
+
+
 def _pdf_export(manuscript: dict, references: list[dict], path: Path, template: dict) -> Path:
     styles = getSampleStyleSheet()
     ieee = template["style"] == "ieee"
@@ -225,6 +325,14 @@ def _pdf_export(manuscript: dict, references: list[dict], path: Path, template: 
                               fontSize=9 if two_column else 12, leading=11 if two_column else 15, spaceBefore=7, spaceAfter=4))
     styles.add(ParagraphStyle(name="ResearchSmall", parent=styles["BodyText"], fontName="Times-Roman",
                               fontSize=7 if two_column else 9, leading=8.5 if two_column else 12, spaceAfter=3))
+    styles.add(ParagraphStyle(name="ResearchMarkdownH1", parent=styles["Heading1"], fontName="Times-Bold",
+                              fontSize=11 if two_column else 14, leading=13 if two_column else 17, spaceBefore=7, spaceAfter=4))
+    styles.add(ParagraphStyle(name="ResearchMarkdownH2", parent=styles["Heading2"], fontName="Times-Bold",
+                              fontSize=9 if two_column else 12, leading=11 if two_column else 15, spaceBefore=6, spaceAfter=3))
+    styles.add(ParagraphStyle(name="ResearchMarkdownH3", parent=styles["Heading3"], fontName="Times-BoldItalic",
+                              fontSize=8 if two_column else 11, leading=10 if two_column else 14, spaceBefore=5, spaceAfter=2))
+    styles.add(ParagraphStyle(name="ResearchCode", parent=styles["Code"], fontName="Courier",
+                              fontSize=6.5 if two_column else 8, leading=8 if two_column else 10, spaceAfter=4))
     page_size = letter if template["style"] == "apa7" else A4
     margin = 42 if two_column else 54
     doc = BaseDocTemplate(str(path), pagesize=page_size, leftMargin=margin, rightMargin=margin,
@@ -250,10 +358,12 @@ def _pdf_export(manuscript: dict, references: list[dict], path: Path, template: 
         if item is abstract or item is terms or item["heading"].casefold() == "references":
             continue
         story.append(Paragraph(escape(item["heading"]), styles["ResearchHeading"]))
-        body = escape(item.get("body", "")).replace("\n", "<br/>")
+        body = item.get("body", "")
         if body:
-            body += escape(_section_citations(item, {p["id"]: p for p in references}, numbers, template["citation_style"]))
-            story.append(Paragraph(body, styles["ResearchBody"]))
+            story.extend(_markdown_flowables(body, styles))
+            citation = _section_citations(item, {p["id"]: p for p in references}, numbers, template["citation_style"])
+            if citation:
+                story.append(Paragraph(escape(citation.strip()), styles["ResearchBody"]))
         for table_data in item.get("tables", []):
             columns = table_data.get("columns", [])
             if not columns:
