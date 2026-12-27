@@ -170,6 +170,55 @@ def list_dataset_analyses(project_id: str, dataset_id: str):
     return store.list_dataset_analyses(project_id, dataset_id)
 
 
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/datasets/{{dataset_id}}/data-card")
+def get_dataset_data_card(project_id: str, dataset_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    dataset = store.get_dataset(project_id, dataset_id)
+    if not dataset:
+        raise HTTPException(404, "Dataset not found")
+    analyses = store.list_dataset_analyses(project_id, dataset_id)
+    latest_integrity = next((item for item in analyses if item["result"].get("report_type") == "dataset_integrity"), None)
+    return {
+        "dataset_id": dataset["id"], "filename": dataset["filename"], "version": dataset["version"],
+        "dataset_group_id": dataset["dataset_group_id"], "parent_dataset_id": dataset["parent_dataset_id"],
+        "sha256": dataset["sha256"], "byte_size": dataset["byte_size"],
+        "row_count": dataset["row_count"], "column_count": dataset["column_count"],
+        "source_url": dataset["source_url"], "license": dataset["license"],
+        "provenance": dataset["provenance"], "schema": dataset["schema"],
+        "integrity_report": latest_integrity["result"] if latest_integrity else None,
+        "warnings": ([] if dataset["license"] else ["Dataset license is not recorded; verify reuse permissions before publication."])
+                    + ([] if dataset["source_url"] else ["Dataset source URL is not recorded; provenance is incomplete."]),
+        "created_at": dataset["created_at"],
+    }
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/datasets/{{dataset_id}}/schema-drift")
+def get_dataset_schema_drift(project_id: str, dataset_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    dataset = store.get_dataset(project_id, dataset_id)
+    if not dataset:
+        raise HTTPException(404, "Dataset not found")
+    if not dataset["parent_dataset_id"]:
+        return {"dataset_id": dataset_id, "status": "baseline_version", "changes": [], "message": "No earlier version exists for comparison."}
+    parent = store.get_dataset(project_id, dataset["parent_dataset_id"])
+    if not parent:
+        raise HTTPException(409, "Parent dataset version is unavailable")
+    previous = {item["name"]: item["inferred_type"] for item in parent["schema"]["columns"]}
+    current = {item["name"]: item["inferred_type"] for item in dataset["schema"]["columns"]}
+    changes = []
+    for name in sorted(current.keys() - previous.keys()):
+        changes.append({"column": name, "change": "added", "new_type": current[name]})
+    for name in sorted(previous.keys() - current.keys()):
+        changes.append({"column": name, "change": "removed", "previous_type": previous[name]})
+    for name in sorted(current.keys() & previous.keys()):
+        if current[name] != previous[name]:
+            changes.append({"column": name, "change": "type_changed", "previous_type": previous[name], "new_type": current[name]})
+    return {"dataset_id": dataset_id, "parent_dataset_id": parent["id"], "status": "changes_detected" if changes else "no_schema_drift",
+            "changes": changes, "warning": "Schema compatibility requires domain review even when inferred types match."}
+
+
 @app.post(f"{settings.api_prefix}/projects/{{project_id}}/datasets/{{dataset_id}}/validation", status_code=201)
 def validate_dataset(project_id: str, dataset_id: str, data: DatasetValidationRequest):
     if not store.get_project(project_id):
