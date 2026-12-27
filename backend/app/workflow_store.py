@@ -144,7 +144,8 @@ def claim_next(worker_id: str, lease_seconds: int = 900) -> dict | None:
 def update_run(workflow_id: str, *, status: str | None = None, stage: str | None = None,
                progress: int | None = None, result: dict | None = None,
                last_error: str | None = None, clear_lease: bool = False,
-               finished: bool = False, retry_delay_seconds: int | None = None) -> None:
+               finished: bool = False, retry_delay_seconds: int | None = None,
+               expected_status: str | None = None, lease_owner: str | None = None) -> bool:
     fields, values = ["updated_at=?"], [store.now()]
     if status is not None:
         fields.append("status=?"); values.append(status)
@@ -164,8 +165,16 @@ def update_run(workflow_id: str, *, status: str | None = None, stage: str | None
     if finished:
         fields.append("finished_at=?"); values.append(store.now())
     values.append(workflow_id)
+    where = "id=?"
+    if expected_status is not None:
+        where += " AND status=?"
+        values.append(expected_status)
+    if lease_owner is not None:
+        where += " AND lease_owner=?"
+        values.append(lease_owner)
     with store._lock, store.connect() as db:
-        db.execute(f"UPDATE research_workflow_runs SET {', '.join(fields)} WHERE id=?", values)
+        cursor = db.execute(f"UPDATE research_workflow_runs SET {', '.join(fields)} WHERE {where}", values)
+        return cursor.rowcount == 1
 
 
 def cancel_run(project_id: str, workflow_id: str) -> dict | None:
@@ -199,10 +208,8 @@ def retry_run(project_id: str, workflow_id: str) -> dict | None:
             return None
         if row["status"] != "failed":
             raise ValueError("Only failed workflows can be retried")
-        if row["attempt"] >= row["max_attempts"]:
-            raise ValueError("Maximum automatic attempts reached; create a new run after reviewing the failure")
         db.execute(
-            """UPDATE research_workflow_runs SET status='queued',lease_owner=NULL,lease_expires_at=NULL,
+            """UPDATE research_workflow_runs SET status='queued',attempt=0,lease_owner=NULL,lease_expires_at=NULL,
             last_error='',updated_at=?,finished_at=NULL WHERE id=? AND project_id=?""",
             (stamp, workflow_id, project_id),
         )
