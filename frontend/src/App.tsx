@@ -9,6 +9,8 @@ type Manuscript = { id: string; title: string; version: number; sections: { head
 type EvidenceChunk = { id: string; filename: string; page_number: number; content: string; relevance_score: number };
 type ResearchPlan = { id: string; project_id: string; version: number; status: "draft" | "awaiting_approval" | "approved" | "changes_requested"; content: { title: string; research_question: string; objectives: string[]; hypotheses: string[]; methodology: string; inclusion_criteria: string[]; exclusion_criteria: string[]; planned_outputs: string[]; assumptions: string[] }; content_sha256: string; created_at: string };
 type Approval = { id: string; milestone: string; artifact_id: string; artifact_version: number; status: string; summary: string; rationale: string; created_at: string };
+type ResearchWorkflow = { id: string; plan_id: string; plan_version: number; workflow_type: string; query: string; provider: string; status: string; current_stage: string; progress: number; attempt: number; max_attempts: number; last_error: string; result: { summary?: Record<string, unknown>; candidates?: Candidate[] }; created_at: string; updated_at: string };
+type WorkflowEvent = { id: string; event_type: string; stage: string; payload: Record<string, unknown>; created_at: string };
 
 async function api<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
@@ -60,6 +62,10 @@ export default function App() {
   const [body, setBody] = useState("");
   const [researchPlan, setResearchPlan] = useState<ResearchPlan | null>(null);
   const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [workflows, setWorkflows] = useState<ResearchWorkflow[]>([]);
+  const [selectedWorkflow, setSelectedWorkflow] = useState<ResearchWorkflow | null>(null);
+  const [workflowEvents, setWorkflowEvents] = useState<WorkflowEvent[]>([]);
+  const [workflowQuery, setWorkflowQuery] = useState("");
   const [planTitle, setPlanTitle] = useState("Research protocol");
   const [planObjectives, setPlanObjectives] = useState("Identify the main research approaches\nCompare reported evaluation results\nIdentify limitations and research gaps");
   const [planHypotheses, setPlanHypotheses] = useState("");
@@ -94,6 +100,9 @@ export default function App() {
       .catch((reason: Error) => { if (active) setError(reason.message); });
     api<Approval[]>("/projects/" + projectId + "/approvals", token)
       .then((items) => { if (active) setApprovals(items); })
+      .catch((reason: Error) => { if (active) setError(reason.message); });
+    api<ResearchWorkflow[]>("/projects/" + projectId + "/research-workflows", token)
+      .then((items) => { if (active) { setWorkflows(items); setSelectedWorkflow(items[0] || null); } })
       .catch((reason: Error) => { if (active) setError(reason.message); });
     api<Manuscript[]>("/projects/" + projectId + "/manuscripts", token)
       .then((items) => {
@@ -198,6 +207,75 @@ export default function App() {
       }
       setNotice("Milestone decision recorded: " + decision.replace("_", " ") + ".");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not record approval decision"); }
+    finally { setBusy(false); }
+  }
+
+  async function refreshWorkflows() {
+    const items = await api<ResearchWorkflow[]>("/projects/" + projectId + "/research-workflows", token);
+    setWorkflows(items);
+    if (selectedWorkflow) {
+      const latest = items.find((item) => item.id === selectedWorkflow.id);
+      if (latest) setSelectedWorkflow(latest);
+    }
+  }
+
+  async function startResearchWorkflow() {
+    if (!researchPlan || researchPlan.status !== "approved") return;
+    setBusy(true); setError("");
+    try {
+      const result = await api<ResearchWorkflow>("/projects/" + projectId + "/research-workflows", token, {
+        method: "POST",
+        body: JSON.stringify({ plan_id: researchPlan.id, plan_version: researchPlan.version, query: workflowQuery, provider: "crossref" }),
+      });
+      setSelectedWorkflow(result);
+      setWorkflowEvents([]);
+      setWorkflows((items) => [result, ...items]);
+      setNotice("Durable research workflow queued. The background worker will process it independently of this browser session.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not queue research workflow"); }
+    finally { setBusy(false); }
+  }
+
+  async function openWorkflow(item: ResearchWorkflow) {
+    setSelectedWorkflow(item);
+    try {
+      const events = await api<WorkflowEvent[]>("/projects/" + projectId + "/research-workflows/" + item.id + "/events", token);
+      setWorkflowEvents(events);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not load workflow events"); }
+  }
+
+  async function decideWorkflow(id: string, decision: "approved" | "changes_requested" | "rejected") {
+    setBusy(true); setError("");
+    try {
+      await api<ResearchWorkflow>("/projects/" + projectId + "/research-workflows/" + id + "/decision", token, {
+        method: "POST",
+        body: JSON.stringify({ decision, rationale: decision === "approved" ? "Literature discovery reviewed by the project owner." : "Researcher requested changes or rejected the candidate set." }),
+      });
+      await refreshWorkflows();
+      const events = await api<WorkflowEvent[]>("/projects/" + projectId + "/research-workflows/" + id + "/events", token);
+      setWorkflowEvents(events);
+      setNotice("Workflow milestone decision recorded: " + decision.replace("_", " ") + ".");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not decide workflow milestone"); }
+    finally { setBusy(false); }
+  }
+
+  async function cancelWorkflow(id: string) {
+    setBusy(true); setError("");
+    try {
+      await api<ResearchWorkflow>("/projects/" + projectId + "/research-workflows/" + id + "/cancel", token, { method: "POST" });
+      await refreshWorkflows();
+      setNotice("Workflow cancellation recorded.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not cancel workflow"); }
+    finally { setBusy(false); }
+  }
+
+  async function retryWorkflow(id: string) {
+    setBusy(true); setError("");
+    try {
+      const result = await api<ResearchWorkflow>("/projects/" + projectId + "/research-workflows/" + id + "/retry", token, { method: "POST" });
+      setSelectedWorkflow(result);
+      await refreshWorkflows();
+      setNotice("Failed workflow requeued.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not retry workflow"); }
     finally { setBusy(false); }
   }
 
@@ -371,7 +449,7 @@ export default function App() {
     </main>
   );
 
-  const tabs = ["Overview", "Planning", "Literature", "Documents", "Datasets", "Manuscripts"];
+  const tabs = ["Overview", "Planning", "Workflows", "Literature", "Documents", "Datasets", "Manuscripts"];
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -443,6 +521,47 @@ export default function App() {
               {approval.rationale && <p className="tiny muted">{approval.rationale}</p>}
             </article>) : <p className="tiny muted">No milestone approvals requested yet.</p>}
             <div className="info-note">Approval decisions are restricted to the project owner. The approval records the exact protocol version and SHA-256 digest; revisions cannot reuse an earlier approval.</div>
+          </section>
+        </div>}
+
+        {tab === "Workflows" && projectId && <div className="two-column">
+          <section className="panel">
+            <p className="eyebrow">AUTONOMOUS RESEARCH · DURABLE EXECUTION</p>
+            <h2>Start a research workflow</h2>
+            <p className="muted">Queue literature discovery against an approved protocol. The worker runs independently and stores checkpoints and an audit trail.</p>
+            {researchPlan ? <div className="result-card">
+              <div className="result-meta"><span>Protocol v{researchPlan.version}</span><span>{researchPlan.status.replace("_", " ")}</span></div>
+              <h3>{researchPlan.content.title}</h3>
+              <p>{researchPlan.content.research_question}</p>
+            </div> : <div className="empty-state compact"><p>Create a research protocol in Planning first.</p></div>}
+            <label>Literature search query<input value={workflowQuery} onChange={(event) => setWorkflowQuery(event.target.value)} placeholder={researchPlan?.content.research_question || "Use the approved protocol question"} /></label>
+            <button className="primary" disabled={busy || !researchPlan || researchPlan.status !== "approved"} onClick={startResearchWorkflow}>Queue autonomous workflow</button>
+            {researchPlan?.status !== "approved" && <p className="tiny muted">The exact protocol version must receive owner approval before execution can start.</p>}
+            <div className="info-note">The current durable pipeline executes literature discovery and pauses for researcher approval. Dataset experiments, statistical analysis and manuscript synthesis are subsequent implementation milestones.</div>
+          </section>
+          <section className="panel">
+            <div className="panel-heading"><div><h2>Workflow runs</h2><p className="muted">Persistent queue, stage status and approval history.</p></div><button className="secondary" onClick={() => refreshWorkflows()} disabled={busy}>Refresh</button></div>
+            {workflows.length ? workflows.map((item) => <button key={item.id} className="project-row" onClick={() => openWorkflow(item)}>
+              <span className="project-icon">W</span><span><strong>{item.status.replace("_", " ")}</strong><small>{item.query} · attempt {item.attempt}/{item.max_attempts}</small></span><b>{item.progress}%</b>
+            </button>) : <div className="empty-state compact"><p>No autonomous workflow runs yet.</p></div>}
+            {selectedWorkflow && <article className="result-card">
+              <div className="result-meta"><span>{selectedWorkflow.current_stage.replaceAll("_", " ")}</span><span>{selectedWorkflow.progress}%</span></div>
+              <h3>Run {selectedWorkflow.id.slice(0, 8)}</h3>
+              <div className="progress-track"><div className="progress-fill" style={{ width: selectedWorkflow.progress + "%" }} /></div>
+              <p className="tiny muted">Status: {selectedWorkflow.status} · protocol v{selectedWorkflow.plan_version} · {selectedWorkflow.provider}</p>
+              {selectedWorkflow.last_error && <p className="alert error">{selectedWorkflow.last_error}</p>}
+              {selectedWorkflow.status === "awaiting_approval" && <div className="export-buttons">
+                <button className="primary" disabled={busy} onClick={() => decideWorkflow(selectedWorkflow.id, "approved")}>Approve literature stage</button>
+                <button className="secondary" disabled={busy} onClick={() => decideWorkflow(selectedWorkflow.id, "changes_requested")}>Request changes</button>
+                <button className="secondary" disabled={busy} onClick={() => decideWorkflow(selectedWorkflow.id, "rejected")}>Reject</button>
+              </div>}
+              {["queued", "running", "awaiting_approval"].includes(selectedWorkflow.status) && <button className="text-button" disabled={busy} onClick={() => cancelWorkflow(selectedWorkflow.id)}>Cancel workflow</button>}
+              {selectedWorkflow.status === "failed" && <button className="secondary" disabled={busy} onClick={() => retryWorkflow(selectedWorkflow.id)}>Retry workflow</button>}
+              {selectedWorkflow.result?.summary && <pre className="tiny muted">{JSON.stringify(selectedWorkflow.result.summary, null, 2)}</pre>}
+              <h3>Lifecycle events</h3>
+              {workflowEvents.map((event) => <div className="stat-row" key={event.id}><strong>{event.event_type.replaceAll("_", " ")}</strong><span>{new Date(event.created_at).toLocaleString()}</span></div>)}
+              <p className="tiny muted">Only the project owner can approve or reject a workflow milestone.</p>
+            </article>}
           </section>
         </div>}
 
