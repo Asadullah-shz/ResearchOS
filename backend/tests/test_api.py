@@ -324,3 +324,36 @@ def test_json_jsonl_and_xlsx_dataset_upload_and_analysis(monkeypatch, tmp_path):
         result = analysis.json()["result"]
         assert result["source_format"] == source_format
         assert result["numeric_summary"][0]["mean"] == 2.0
+
+
+def test_dataset_upload_creates_version_lineage_and_provenance(monkeypatch, tmp_path):
+    monkeypatch.setattr(store.settings, "database_url", f"sqlite:///{tmp_path}/dataset-lineage.db")
+    monkeypatch.setattr(store.settings, "storage_dir", str(tmp_path / "storage"))
+    store.init_db()
+    headers = register_and_login()
+    project = client.post("/api/v1/projects", headers=headers, json={"name": "Dataset lineage"})
+    project_id = project.json()["id"]
+
+    first = client.post(
+        f"/api/v1/projects/{project_id}/datasets/upload",
+        headers=headers,
+        data={"source_url": "https://example.org/dataset-v1", "license": "CC BY 4.0"},
+        files={"file": ("benchmark.csv", b"score,system\n1,A\n2,B\n", "text/csv")},
+    )
+    assert first.status_code == 201, first.text
+    first_data = first.json()
+    assert first_data["version"] == 1
+    assert first_data["parent_dataset_id"] is None
+    assert first_data["license"] == "CC BY 4.0"
+
+    second = client.post(
+        f"/api/v1/projects/{project_id}/datasets/upload",
+        headers=headers,
+        data={"source_url": "https://example.org/dataset-v2", "license": "CC BY 4.0"},
+        files={"file": ("benchmark.csv", b"score,system\n1,A\n2,B\n3,C\n", "text/csv")},
+    )
+    assert second.status_code == 201, second.text
+    second_data = second.json()
+    assert second_data["version"] == 2
+    assert second_data["dataset_group_id"] == first_data["dataset_group_id"]
+    assert second_data["parent_dataset_id"] == first_data["id"]
