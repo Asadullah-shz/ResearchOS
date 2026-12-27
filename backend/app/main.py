@@ -388,7 +388,7 @@ async def upload_dataset(project_id: str, request: Request, file: UploadFile = F
     if not store.get_project(project_id):
         raise HTTPException(404, "Project not found")
     if not file.filename:
-        raise HTTPException(415, "A CSV or Parquet filename is required")
+        raise HTTPException(415, "A supported tabular dataset filename is required")
     extension = Path(file.filename).suffix.lower()
     if extension not in {".csv", ".parquet", ".json", ".jsonl", ".xlsx"}:
         raise HTTPException(415, "Supported dataset formats are CSV, Parquet, JSON, JSONL, and XLSX")
