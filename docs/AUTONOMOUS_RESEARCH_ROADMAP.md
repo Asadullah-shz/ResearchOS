@@ -162,7 +162,7 @@ ResearchOS is not complete merely because agents can write text. A release is ac
 - **R4:** five-format dataset ingestion; lineage and provenance; integrity/data-card/schema-drift reports; deterministic random/group/temporal split manifests and leakage diagnostics.
 - **R5:** predefined statistical tests and CPU Random Forest baselines; G3 dataset/split approval and G4 exact experiment approval; persisted results and environment manifests.
 - Current implementation is an incremental research platform, not yet a validated autonomous systematic-review or publication engine. Full-text acquisition, semantic evidence retrieval, broad scientific methods, robust execution isolation, manuscript synthesis and publication workflows remain open.
-- Latest GitHub Actions checks are being used to validate migrations, backend tests, Ruff, frontend production build, Docker builds and Compose configuration; do not infer release readiness until the latest run completes successfully.
+- Latest GitHub Actions checks are being used to validate migrations, backend tests, Ruff, frontend production build, Podman Containerfile builds and Podman Compose configuration; do not infer release readiness until the latest run completes successfully.
 
 ## Current baseline
 
