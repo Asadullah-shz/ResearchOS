@@ -106,6 +106,33 @@ def login(request: Request, data: LoginRequest):
 
 def health(): return HealthResponse(status="ok", service=settings.app_name, timestamp=datetime.now(timezone.utc))
 
+
+
+@app.get("/health/live")
+def liveness():
+    return {"status": "alive", "service": settings.app_name}
+
+
+@app.get("/health/ready")
+def readiness():
+    checks = {"database": "ok", "redis": "ok"}
+    try:
+        with store.connect() as db:
+            db.execute("SELECT 1").fetchone()
+    except Exception:
+        checks["database"] = "unavailable"
+    try:
+        import redis
+        client = redis.Redis.from_url(settings.redis_url, socket_connect_timeout=1, socket_timeout=1)
+        client.ping()
+        client.close()
+    except Exception:
+        checks["redis"] = "unavailable"
+    ready = all(value == "ok" for value in checks.values())
+    if not ready:
+        raise HTTPException(503, {"status": "not_ready", "checks": checks})
+    return {"status": "ready", "checks": checks}
+
 @app.post(f"{settings.api_prefix}/projects", response_model=ProjectResponse, status_code=201)
 def create_project(request: Request, data: ProjectCreate): return store.create_project(data.model_dump(), request.state.user_id)
 
