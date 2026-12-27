@@ -53,8 +53,11 @@ jobs:
           sudo apt-get install -y podman
           python -m pip install --user podman-compose
       - name: Build API Containerfile
+        working-directory: .
         run: podman build -t researchos-api -f backend/Containerfile backend
       - name: Build frontend Containerfile
+        working-directory: .
         run: podman build -t researchos-web -f frontend/Containerfile frontend
       - name: Validate Podman Compose configuration
+        working-directory: .
         run: ~/.local/bin/podman-compose -f podman-compose.yml config
