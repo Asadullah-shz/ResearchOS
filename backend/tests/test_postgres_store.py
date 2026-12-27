@@ -90,3 +90,24 @@ def test_postgres_store_isolates_projects_and_enforces_membership(monkeypatch):
     assert store.get_membership(first_project["id"], second_user["id"]) is None
     assert [item["id"] for item in store.list_papers(first_project["id"])] == [paper["id"]]
     assert store.list_papers(second_project["id"]) == []
+
+    document = store.create_document(
+        first_project["id"],
+        {
+            "filename": "study.pdf",
+            "file_path": "/tmp/study.pdf",
+            "sha256": "a" * 64,
+            "page_count": 1,
+            "byte_size": 128,
+        },
+        [{
+            "page_number": 1,
+            "chunk_index": 0,
+            "text": "A source passage persisted through PostgreSQL batch insertion.",
+            "char_start": 0,
+            "char_end": 60,
+        }],
+    )
+    chunks = store.list_document_chunks(first_project["id"], document["id"])
+    assert len(chunks) == 1
+    assert chunks[0]["content"].startswith("A source passage")
