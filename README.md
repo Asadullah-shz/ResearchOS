@@ -120,7 +120,7 @@ The Vite app defaults to `http://localhost:5173` and uses `VITE_API_URL` to loca
 - `POST /api/v1/projects/{project_id}/datasets/{dataset_id}/splits` — create deterministic random, group-aware, or temporal split manifests
 - `POST /api/v1/projects/{project_id}/literature/source-quality` and `GET .../literature/source-quality` — assess and list source metadata/update checks
 - `GET /api/v1/projects/{project_id}/documents/{document_id}/evidence-candidates` — retrieve exact, unreviewed method/results/limitations passage candidates
-- `POST /api/v1/projects/{project_id}/experiments` — create a predefined statistical/model experiment after G3 dataset approval
+- `POST /api/v1/projects/{project_id}/experiments` — create a predefined statistical/model experiment after exact protocol and G3 dataset/split approvals
 - `POST /api/v1/projects/{project_id}/experiments/{experiment_id}/run` — execute only after G4 approval of the exact experiment hash
 - `GET /api/v1/projects/{project_id}/experiments` and `/experiments/{experiment_id}/runs` — inspect experiment plans and reproducibility records
 - `GET /api/v1/projects/{project_id}/datasets/{dataset_id}/analysis` — retrieve saved EDA runs
