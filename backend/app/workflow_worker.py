@@ -16,6 +16,7 @@ from app.literature_workflow import run_literature_review
 from app.workflow_store import (
     claim_next,
     get_checkpoint,
+    persist_literature_candidates,
     save_checkpoint,
     update_run,
 )
@@ -42,6 +43,7 @@ def process_one(worker_id: str) -> bool:
                 run["query"], run["provider"], page=1, per_page=20,
             )
             save_checkpoint(workflow_id, "literature_discovery", "result", result)
+        persist_literature_candidates(workflow_id, result.get("candidates", []))
     except Exception as exc:  # Worker records failures; the API process remains healthy.
         message = f"{type(exc).__name__}: {exc}"
         terminal = run["attempt"] >= run["max_attempts"]
