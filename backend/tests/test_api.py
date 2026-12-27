@@ -122,7 +122,6 @@ def test_cors_preflight_allows_manuscript_put():
 def test_parquet_dataset_upload_and_analysis(monkeypatch, tmp_path):
     import pyarrow as pa
     import pyarrow.parquet as pq
-    import pyarrow.BufferOutputStream
 
     monkeypatch.setattr(store.settings, "database_url", f"sqlite:///{tmp_path}/parquet.db")
     monkeypatch.setattr(store.settings, "storage_dir", str(tmp_path / "storage"))
