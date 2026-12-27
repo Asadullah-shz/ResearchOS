@@ -207,6 +207,8 @@ def test_research_plan_revision_and_milestone_approval(monkeypatch, tmp_path):
     assert approval_response.status_code == 201, approval_response.text
     approval = approval_response.json()
     assert approval["status"] == "pending"
+    duplicate = client.post(f"/api/v1/projects/{project_id}/approvals", headers=headers, json=approval_payload)
+    assert duplicate.status_code == 409
     assert client.get(f"/api/v1/projects/{project_id}/research-plans/{plan['id']}", headers=headers).json()["status"] == "awaiting_approval"
 
     revision_payload = {**payload, "methodology": "Revised methodology: conduct a structured literature review, preregister screening criteria, and analyze benchmark-level outcomes."}
