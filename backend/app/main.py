@@ -180,6 +180,27 @@ def create_research_plan(project_id: str, request: Request, data: ResearchPlanCr
     }
 
 
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/research-plans/{{plan_id}}/revisions", response_model=ResearchPlanResponse, status_code=201)
+def revise_research_plan(project_id: str, plan_id: str, request: Request, data: ResearchPlanCreate):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    previous = store.get_research_plan(project_id, plan_id)
+    if not previous:
+        raise HTTPException(404, "Research plan not found")
+    if previous["status"] == "awaiting_approval":
+        raise HTTPException(409, "Resolve the pending milestone approval before creating a new revision")
+    content = data.model_dump()
+    canonical = json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    plan = store.create_research_plan(project_id, request.state.user_id, content, digest, plan_id=plan_id)
+    return {
+        "id": plan["plan_id"], "project_id": project_id, "version": plan["version"],
+        "status": plan["status"], "content": plan["content"],
+        "content_sha256": plan["content_sha256"], "created_by": plan["created_by"],
+        "created_at": plan["created_at"],
+    }
+
+
 @app.get(f"{settings.api_prefix}/projects/{{project_id}}/research-plans", response_model=list[ResearchPlanResponse])
 def list_research_plans(project_id: str):
     if not store.get_project(project_id):
