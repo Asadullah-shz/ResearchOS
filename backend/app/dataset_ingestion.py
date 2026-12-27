@@ -111,3 +111,65 @@ def infer_csv_schema(content: bytes, *, max_rows: int = 100_000, max_columns: in
         "encoding": "utf-8",
         "inference_note": "Types are inferred from up to 1,000 non-missing values per column; verify before analysis.",
     }
+
+
+def infer_parquet_schema(content: bytes, *, max_rows: int = 100_000, max_columns: int = 200) -> dict[str, Any]:
+    """Validate a Parquet payload and infer a conservative, bounded schema."""
+    try:
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        table = pq.read_table(pa.BufferReader(content))
+    except Exception as exc:
+        raise DatasetValidationError("Parquet file is invalid or cannot be decoded") from exc
+
+    if table.num_rows < 1 or table.num_columns < 1:
+        raise DatasetValidationError("Parquet dataset must contain at least one row and one column")
+    if table.num_rows > max_rows:
+        raise DatasetValidationError(f"Parquet exceeds the {max_rows}-row limit")
+    if table.num_columns > max_columns:
+        raise DatasetValidationError(f"Parquet exceeds the {max_columns}-column limit")
+
+    names = [name.strip() if isinstance(name, str) else "" for name in table.column_names]
+    if any(not name for name in names):
+        raise DatasetValidationError("Parquet must contain non-empty column names")
+    if len(set(names)) != len(names):
+        raise DatasetValidationError("Parquet column names must be unique")
+
+    columns = []
+    for index, name in enumerate(names):
+        column = table.column(index).combine_chunks()
+        arrow_type = column.type
+        if pa.types.is_integer(arrow_type):
+            inferred_type = "integer"
+        elif pa.types.is_floating(arrow_type) or pa.types.is_decimal(arrow_type):
+            inferred_type = "number"
+        elif pa.types.is_boolean(arrow_type):
+            inferred_type = "boolean"
+        elif pa.types.is_date(arrow_type) or pa.types.is_timestamp(arrow_type):
+            inferred_type = "date"
+        elif pa.types.is_string(arrow_type) or pa.types.is_large_string(arrow_type):
+            inferred_type = "string"
+        else:
+            inferred_type = "unknown"
+
+        sample_values = []
+        for value in column.slice(0, min(len(column), 1000)).to_pylist():
+            if value is not None and len(sample_values) < 5:
+                sample_values.append(str(value)[:500])
+
+        columns.append({
+            "name": name,
+            "inferred_type": inferred_type,
+            "missing_count": column.null_count,
+            "sample_values": sample_values,
+            "source_type": str(arrow_type),
+        })
+
+    return {
+        "row_count": table.num_rows,
+        "column_count": table.num_columns,
+        "columns": columns,
+        "encoding": "parquet",
+        "inference_note": "Types are inferred from native Parquet schema; verify complex and domain-specific fields before analysis.",
+    }
