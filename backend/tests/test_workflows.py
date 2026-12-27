@@ -76,7 +76,26 @@ def test_worker_checkpoint_and_owner_approval(monkeypatch):
     checkpoint = get_checkpoint(run["id"], "literature_discovery")
     assert checkpoint["payload"]["candidates"][0]["title"] == "A real candidate record"
     events = list_events(run["id"])
-    assert [item["event_type"] for item in events][-2:] == ["worker_claimed", "approval_required"]
+    assert [item["event_type"] for item in events][-2:] == ["literature_candidates_persisted", "approval_required"]
+    candidates_response = client.get(
+        f"/api/v1/projects/{project['id']}/research-workflows/{run['id']}/candidates",
+        headers=_auth(),
+    )
+    assert candidates_response.status_code == 200
+    candidate = candidates_response.json()[0]
+    blocked = client.post(
+        f"/api/v1/projects/{project['id']}/research-workflows/{run['id']}/decision",
+        headers=_auth(),
+        json={"decision": "approved", "rationale": "Attempt before screening."},
+    )
+    assert blocked.status_code == 409
+    screened = client.post(
+        f"/api/v1/projects/{project['id']}/research-workflows/{run['id']}/candidates/{candidate['id']}/decision",
+        headers=_auth(),
+        json={"decision": "included", "rationale": "Title and abstract meet the protocol criteria; full-text verification remains required."},
+    )
+    assert screened.status_code == 200
+    assert screened.json()["screening_status"] == "included"
 
     decision = client.post(
         f"/api/v1/projects/{project['id']}/research-workflows/{run['id']}/decision",
