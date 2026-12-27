@@ -281,7 +281,7 @@ class ResearchPlanResponse(BaseModel):
 
 class ApprovalRequestCreate(BaseModel):
     milestone: Literal["protocol", "evidence_base", "dataset_methods", "experiment_execution", "findings", "manuscript", "publication"]
-    artifact_type: Literal["research_plan", "dataset", "analysis", "manuscript", "workflow"]
+    artifact_type: Literal["research_plan", "dataset", "analysis", "experiment", "manuscript", "workflow"]
     artifact_id: str = Field(min_length=1, max_length=100)
     artifact_version: int = Field(ge=1)
     artifact_sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
