@@ -7,8 +7,11 @@ type SavedPaper = { id: string; title: string; authors: string[]; year?: number;
 type Dataset = { id: string; dataset_group_id: string; version: number; parent_dataset_id?: string | null; source_url?: string | null; license?: string | null; filename: string; row_count: number; column_count: number; column_schema: { columns: { name: string; inferred_type: string; missing_count: number }[] } };
 type Manuscript = { id: string; title: string; version: number; sections: { heading: string; body: string; order: number; citations: string[] }[] };
 type EvidenceChunk = { id: string; filename: string; page_number: number; content: string; relevance_score: number };
+type DatasetReport = { id: string; result: Record<string, any>; status: string };
+type Experiment = { id: string; dataset_id: string; config: Record<string, any>; config_sha256: string; status: string };
+type EvidenceCandidate = { chunk_id: string; filename: string; page_number: number; text: string; candidate_categories: string[]; status: string };
 type ResearchPlan = { id: string; project_id: string; version: number; status: "draft" | "awaiting_approval" | "approved" | "changes_requested"; content: { title: string; research_question: string; objectives: string[]; hypotheses: string[]; methodology: string; inclusion_criteria: string[]; exclusion_criteria: string[]; planned_outputs: string[]; assumptions: string[] }; content_sha256: string; created_at: string };
-type Approval = { id: string; milestone: string; artifact_id: string; artifact_version: number; status: string; summary: string; rationale: string; created_at: string };
+type Approval = { id: string; milestone: string; artifact_type: string; artifact_id: string; artifact_version: number; artifact_sha256: string; status: string; summary: string; rationale: string; created_at: string };
 type ResearchWorkflow = { id: string; plan_id: string; plan_version: number; workflow_type: string; query: string; provider: string; status: string; current_stage: string; progress: number; attempt: number; max_attempts: number; last_error: string; result: { summary?: Record<string, unknown>; candidates?: Candidate[] }; created_at: string; updated_at: string };
 type WorkflowEvent = { id: string; event_type: string; stage: string; payload: Record<string, unknown>; created_at: string };
 type LiteratureCandidate = { id: string; provider: string; provider_id: string; doi?: string; title: string; relevance_score: number; screening_status: "awaiting_researcher_screening" | "included" | "excluded" | "uncertain"; rationale: string; metadata: Candidate };
@@ -58,6 +61,22 @@ export default function App() {
   const [datasetSourceUrl, setDatasetSourceUrl] = useState("");
   const [datasetLicense, setDatasetLicense] = useState("");
   const [dataset, setDataset] = useState<Dataset | null>(null);
+  const [datasets, setDatasets] = useState<Dataset[]>([]);
+  const [datasetValidation, setDatasetValidation] = useState<DatasetReport | null>(null);
+  const [splitManifest, setSplitManifest] = useState<DatasetReport | null>(null);
+  const [experiments, setExperiments] = useState<Experiment[]>([]);
+  const [experimentRuns, setExperimentRuns] = useState<Record<string, any> | null>(null);
+  const [experimentName, setExperimentName] = useState("Baseline experiment");
+  const [experimentType, setExperimentType] = useState("classification_baseline");
+  const [targetColumn, setTargetColumn] = useState("");
+  const [featureColumns, setFeatureColumns] = useState("");
+  const [outcomeColumn, setOutcomeColumn] = useState("");
+  const [groupColumn, setGroupColumn] = useState("");
+  const [firstColumn, setFirstColumn] = useState("");
+  const [secondColumn, setSecondColumn] = useState("");
+  const [uploadedDocumentId, setUploadedDocumentId] = useState("");
+  const [evidenceCandidates, setEvidenceCandidates] = useState<EvidenceCandidate[]>([]);
+  const [sourceQuality, setSourceQuality] = useState<Record<string, any> | null>(null);
   const [eda, setEda] = useState<Record<string, unknown> | null>(null);
   const [manuscript, setManuscript] = useState<Manuscript | null>(null);
   const [manuscriptTitle, setManuscriptTitle] = useState("Untitled research manuscript");
@@ -104,6 +123,12 @@ export default function App() {
       .catch((reason: Error) => { if (active) setError(reason.message); });
     api<Approval[]>("/projects/" + projectId + "/approvals", token)
       .then((items) => { if (active) setApprovals(items); })
+      .catch((reason: Error) => { if (active) setError(reason.message); });
+    api<Dataset[]>("/projects/" + projectId + "/datasets", token)
+      .then((items) => { if (active) { setDatasets(items); setDataset((current) => current && items.some((item) => item.id === current.id) ? current : items[0] || null); } })
+      .catch((reason: Error) => { if (active) setError(reason.message); });
+    api<Experiment[]>("/projects/" + projectId + "/experiments", token)
+      .then((items) => { if (active) setExperiments(items); })
       .catch((reason: Error) => { if (active) setError(reason.message); });
     api<ResearchWorkflow[]>("/projects/" + projectId + "/research-workflows", token)
       .then(async (items) => {
@@ -497,7 +522,7 @@ export default function App() {
     </main>
   );
 
-  const tabs = ["Overview", "Planning", "Workflows", "Literature", "Documents", "Datasets", "Manuscripts"];
+  const tabs = ["Overview", "Planning", "Workflows", "Literature", "Documents", "Datasets", "Experiments", "Manuscripts"];
   return (
     <div className="app-shell">
       <aside className="sidebar">
