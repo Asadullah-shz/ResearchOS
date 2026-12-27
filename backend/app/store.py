@@ -490,8 +490,8 @@ def update_manuscript(project_id: str, manuscript_id: str, title: str, sections:
     return get_manuscript(project_id, manuscript_id)
 
 
-def create_research_plan(project_id: str, user_id: str, content: dict, content_sha256: str) -> dict:
-    ident, stamp = str(uuid4()), now()
+def create_research_plan(project_id: str, user_id: str, content: dict, content_sha256: str, plan_id: str | None = None) -> dict:
+    ident, stamp = plan_id or str(uuid4()), now()
     with _lock, connect() as db:
         row = db.execute("SELECT MAX(version) AS version FROM research_plans WHERE project_id=? AND plan_id=?", (project_id, ident)).fetchone()
         version = (row["version"] or 0) + 1
