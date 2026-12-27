@@ -21,7 +21,9 @@ Provisional pre-integration estimate: **30%** of the full ResearchOS product sco
 - Added `backend/app/retrieval_evaluation.py` with Precision@K, Recall@K, Reciprocal Rank, NDCG@K, and a combined per-query evaluation summary.
 - Added `backend/tests/test_retrieval_evaluation.py` covering metric semantics, empty judgments, invalid inputs, graded relevance, and combined output.
 - Commits: `a8f75e1` and `25b6e1a`.
-- CI run for the test commit: https://github.com/Asadullah-shz/ResearchOS/actions/runs/52122309553 (queued at last check; verify before marking this task green).
+- Initial CI exposed two incorrect test expectations (empty-set precision and the expected ideal NDCG ordering); the metric implementation was retained and the tests corrected in commit `c43b7ae`.
+- Initial failing run: https://github.com/Asadullah-shz/ResearchOS/actions/runs/52122309553.
+- Corrected commit CI: https://github.com/Asadullah-shz/ResearchOS/actions/runs/52122443062 (in progress at last check; do not mark the task green until it completes successfully).
 
 ## Acceptance workstreams
 
