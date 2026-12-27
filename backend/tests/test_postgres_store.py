@@ -1,0 +1,59 @@
+import os
+from uuid import uuid4
+
+import pytest
+
+from app import store
+
+
+class FakeConnection:
+    def __init__(self):
+        self.calls = []
+
+    def execute(self, query, params=()):
+        self.calls.append((query, params))
+        return None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return False
+
+
+def test_postgres_connection_translates_placeholders_and_splits_ddl():
+    connection = FakeConnection()
+    adapter = store.PostgresConnection(connection)
+    adapter.execute("SELECT * FROM users WHERE id=?", ("user-1",))
+    adapter.executescript("CREATE TABLE a (id TEXT); CREATE INDEX b ON a(id);")
+    assert connection.calls[0] == ("SELECT * FROM users WHERE id=%s", ("user-1",))
+    assert len(connection.calls) == 3
+
+
+@pytest.mark.skipif(
+    not os.getenv("RESEARCHOS_TEST_POSTGRES_URL"),
+    reason="PostgreSQL integration service is not configured",
+)
+def test_postgres_store_initialization_and_project_crud(monkeypatch):
+    from app.auth import hash_password
+
+    monkeypatch.setattr(store.settings, "database_url", os.environ["RESEARCHOS_TEST_POSTGRES_URL"])
+    monkeypatch.setattr(store.settings, "environment", "test")
+    store.init_db()
+
+    email = f"postgres-{uuid4().hex}@example.com"
+    user = store.create_user(email, hash_password("Postgres-integration-password!"))
+    assert store.get_user_by_email(email.upper())["id"] == user["id"]
+
+    project = store.create_project(
+        {"name": "PostgreSQL integration project"},
+        owner_user_id=user["id"],
+    )
+    assert store.get_membership(project["id"], user["id"]) == "owner"
+    assert store.get_project(project["id"])["name"] == "PostgreSQL integration project"
+
+    paper = store.create_paper(
+        project["id"],
+        {"title": "PostgreSQL persistence test", "authors": ["Test Author"], "year": 2026},
+    )
+    assert store.list_papers(project["id"])[0]["id"] == paper["id"]

@@ -1,0 +1,377 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+
+const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:8000/api/v1").replace(/\/$/, "");
+type Project = { id: string; name: string; research_question?: string };
+type Candidate = { provider: "crossref" | "openalex"; provider_id: string; title: string; authors: string[]; abstract?: string; source_url?: string; doi?: string; year?: number; relevance_score: number; screening_rationale: string };
+type SavedPaper = { id: string; title: string; authors: string[]; year?: number; doi?: string };
+type Dataset = { id: string; filename: string; row_count: number; column_count: number; column_schema: { columns: { name: string; inferred_type: string; missing_count: number }[] } };
+type Manuscript = { id: string; title: string; version: number; sections: { heading: string; body: string; order: number; citations: string[] }[] };
+type EvidenceChunk = { id: string; filename: string; page_number: number; content: string; relevance_score: number };
+
+async function api<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (token) headers.set("Authorization", "Bearer " + token);
+  if (options.body && !(options.body instanceof FormData)) headers.set("Content-Type", "application/json");
+  const response = await fetch(API_BASE + path, { ...options, headers });
+  if (!response.ok) {
+    let message = response.status + " " + response.statusText;
+    try {
+      const payload = await response.json();
+      message = typeof payload.detail === "string" ? payload.detail : JSON.stringify(payload.detail ?? payload);
+    } catch { /* Keep the HTTP status. */ }
+    throw new Error(message);
+  }
+  return response.json() as Promise<T>;
+}
+
+export default function App() {
+  const [token, setToken] = useState(() => sessionStorage.getItem("researchos_token") || "");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectId, setProjectId] = useState("");
+  const [projectName, setProjectName] = useState("");
+  const [question, setQuestion] = useState("");
+  const [tab, setTab] = useState("Overview");
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [reviewQuery, setReviewQuery] = useState("");
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [paperQuery, setPaperQuery] = useState("");
+  const [papers, setPapers] = useState<Array<{ title: string; authors: string[]; year?: number; doi?: string }>>([]);
+  const [savedPapers, setSavedPapers] = useState<SavedPaper[]>([]);
+  const [selectedCitationIds, setSelectedCitationIds] = useState<string[]>([]);
+  const [integrity, setIntegrity] = useState<{ valid: boolean; unknown_citation_ids: string[]; uncited_content_sections: string[] } | null>(null);
+  const [pdf, setPdf] = useState<File | null>(null);
+  const [evidenceQuery, setEvidenceQuery] = useState("");
+  const [evidenceResults, setEvidenceResults] = useState<EvidenceChunk[]>([]);
+  const [claimText, setClaimText] = useState("");
+  const [claimId, setClaimId] = useState("");
+  const [csv, setCsv] = useState<File | null>(null);
+  const [dataset, setDataset] = useState<Dataset | null>(null);
+  const [eda, setEda] = useState<Record<string, unknown> | null>(null);
+  const [manuscript, setManuscript] = useState<Manuscript | null>(null);
+  const [manuscriptTitle, setManuscriptTitle] = useState("Untitled research manuscript");
+  const [heading, setHeading] = useState("Introduction");
+  const [body, setBody] = useState("");
+  const selectedProject = useMemo(() => projects.find((item) => item.id === projectId), [projects, projectId]);
+
+  async function loadProjects(currentToken: string) {
+    const result = await api<Project[]>("/projects", currentToken);
+    setProjects(result);
+    if (!projectId && result.length) setProjectId(result[0].id);
+  }
+
+  useEffect(() => {
+    if (!token) return;
+    loadProjects(token).catch((reason: Error) => {
+      setError(reason.message);
+      setToken("");
+      sessionStorage.removeItem("researchos_token");
+    });
+    // Authentication changes trigger a project refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+
+  useEffect(() => {
+    if (!token || !projectId) return;
+    let active = true;
+    api<SavedPaper[]>("/projects/" + projectId + "/papers", token)
+      .then((items) => { if (active) setSavedPapers(items); })
+      .catch((reason: Error) => { if (active) setError(reason.message); });
+    api<Manuscript[]>("/projects/" + projectId + "/manuscripts", token)
+      .then((items) => {
+        if (!active) return;
+        const latest = items[0] || null;
+        setManuscript(latest);
+        setIntegrity(null);
+        if (latest) {
+          setManuscriptTitle(latest.title);
+          const firstSection = latest.sections[0];
+          if (firstSection) {
+            setHeading(firstSection.heading);
+            setBody(firstSection.body);
+            setSelectedCitationIds(firstSection.citations || []);
+          }
+        } else {
+          setManuscriptTitle("Untitled research manuscript");
+          setHeading("Introduction");
+          setBody("");
+          setSelectedCitationIds([]);
+        }
+      })
+      .catch((reason: Error) => { if (active) setError(reason.message); });
+    return () => { active = false; };
+  }, [token, projectId]);
+
+  async function authenticate(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError("");
+    try {
+      if (authMode === "register") {
+        await api("/auth/register", "", { method: "POST", body: JSON.stringify({ email, password }) });
+      }
+      const result = await api<{ access_token: string }>("/auth/login", "", {
+        method: "POST", body: JSON.stringify({ email, password }),
+      });
+      sessionStorage.setItem("researchos_token", result.access_token);
+      setToken(result.access_token);
+      setNotice("Signed in successfully.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Authentication failed"); }
+    finally { setBusy(false); }
+  }
+
+  async function createProject(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError("");
+    try {
+      const project = await api<Project>("/projects", token, {
+        method: "POST", body: JSON.stringify({ name: projectName, research_question: question }),
+      });
+      await loadProjects(token); setProjectId(project.id); setProjectName(""); setQuestion("");
+      setNotice("Research project created.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not create project"); }
+    finally { setBusy(false); }
+  }
+
+  async function runReview(event: FormEvent) {
+    event.preventDefault(); if (!projectId) return; setBusy(true); setError("");
+    try {
+      const result = await api<{ candidates: Candidate[] }>("/projects/" + projectId + "/literature/reviews", token, {
+        method: "POST", body: JSON.stringify({ query: reviewQuery, provider: "crossref", per_page: 20 }),
+      });
+      setCandidates(result.candidates);
+      setNotice("Literature discovery completed. Screen every candidate before inclusion.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Literature workflow failed"); }
+    finally { setBusy(false); }
+  }
+
+  async function saveCandidate(candidate: Candidate) {
+    try {
+      await api("/projects/" + projectId + "/papers/import", token, {
+        method: "POST",
+        body: JSON.stringify({
+          provider: candidate.provider,
+          provider_id: candidate.provider_id,
+          title: candidate.title,
+          authors: candidate.authors || [],
+          year: candidate.year,
+          doi: candidate.doi,
+          abstract: candidate.abstract || "",
+          source_url: candidate.source_url,
+        }),
+      });
+      setNotice("Candidate paper saved to the project library.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save candidate"); }
+  }
+
+  async function searchPapers(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError("");
+    try {
+      const result = await api<Array<{ title: string; authors: string[]; year?: number; doi?: string }>>(
+        "/search/papers?q=" + encodeURIComponent(paperQuery) + "&source=crossref&per_page=10", token,
+      );
+      setPapers(result);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Academic search failed"); }
+    finally { setBusy(false); }
+  }
+
+  async function savePaper(paper: { title: string; authors: string[]; year?: number; doi?: string }) {
+    try {
+      await api("/projects/" + projectId + "/papers/import", token, {
+        method: "POST", body: JSON.stringify({ provider: "crossref", provider_id: paper.doi || paper.title, ...paper }),
+      });
+      setNotice("Paper saved to project library.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save paper"); }
+  }
+
+  async function searchEvidence(event: FormEvent) {
+    event.preventDefault(); if (!projectId) return; setBusy(true); setError("");
+    try {
+      const result = await api<EvidenceChunk[]>("/projects/" + projectId + "/evidence/search?q=" + encodeURIComponent(evidenceQuery), token);
+      setEvidenceResults(result);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Evidence search failed"); }
+    finally { setBusy(false); }
+  }
+
+  async function createClaim(event: FormEvent) {
+    event.preventDefault(); if (!projectId) return; setBusy(true); setError("");
+    try {
+      const result = await api<{ id: string }>("/projects/" + projectId + "/claims", token, {
+        method: "POST", body: JSON.stringify({ claim_text: claimText, claim_type: "finding", confidence: "unassessed" }),
+      });
+      setClaimId(result.id); setNotice("Research claim created. Link source passages below.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not create claim"); }
+    finally { setBusy(false); }
+  }
+
+  async function linkEvidence(chunk: EvidenceChunk) {
+    if (!claimId) { setError("Create a research claim before linking evidence."); return; }
+    setBusy(true); setError("");
+    try {
+      await api("/projects/" + projectId + "/claims/" + claimId + "/evidence", token, {
+        method: "POST", body: JSON.stringify({ chunk_id: chunk.id, relation: "supports", assessment: "candidate", rationale: "Candidate source passage; researcher review required." }),
+      });
+      setNotice("Evidence passage linked to the claim as an unreviewed candidate.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not link evidence"); }
+    finally { setBusy(false); }
+  }
+
+  async function uploadPdf(event: FormEvent) {
+    event.preventDefault(); if (!pdf) return;
+    const form = new FormData(); form.append("file", pdf); setBusy(true); setError("");
+    try {
+      const result = await api<{ filename: string; text_chunks: number }>("/projects/" + projectId + "/papers/upload", token, { method: "POST", body: form });
+      setNotice("Indexed " + result.filename + ": " + result.text_chunks + " evidence chunks."); setPdf(null);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "PDF upload failed"); }
+    finally { setBusy(false); }
+  }
+
+  async function uploadCsv(event: FormEvent) {
+    event.preventDefault(); if (!csv) return;
+    const form = new FormData(); form.append("file", csv); setBusy(true); setError("");
+    try {
+      const result = await api<Dataset>("/projects/" + projectId + "/datasets/upload", token, { method: "POST", body: form });
+      setDataset(result); setEda(null); setNotice("Registered " + result.filename + " with " + result.row_count + " rows.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Dataset upload failed"); }
+    finally { setBusy(false); }
+  }
+
+  async function analyzeCsv() {
+    if (!dataset) return; setBusy(true); setError("");
+    try {
+      const result = await api<{ result: Record<string, unknown> }>("/projects/" + projectId + "/datasets/" + dataset.id + "/analysis", token, {
+        method: "POST", body: JSON.stringify({ max_rows: 100000 }),
+      });
+      setEda(result.result); setNotice("Descriptive analysis saved.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Dataset analysis failed"); }
+    finally { setBusy(false); }
+  }
+
+  async function saveManuscript(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError("");
+    const sections = [{ heading, body, order: 0, citations: selectedCitationIds }];
+    try {
+      const result = manuscript
+        ? await api<Manuscript>("/projects/" + projectId + "/manuscripts/" + manuscript.id, token, {
+            method: "PUT", body: JSON.stringify({ title: manuscriptTitle, expected_version: manuscript.version, sections }),
+          })
+        : await api<Manuscript>("/projects/" + projectId + "/manuscripts", token, {
+            method: "POST", body: JSON.stringify({ title: manuscriptTitle, sections }),
+          });
+      setManuscript(result); setNotice("Manuscript revision saved.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save manuscript"); }
+    finally { setBusy(false); }
+  }
+
+  async function exportManuscript(format: "docx" | "latex" | "pdf") {
+    if (!manuscript) return; setBusy(true); setError("");
+    try {
+      const response = await fetch(API_BASE + "/projects/" + projectId + "/manuscripts/" + manuscript.id + "/export", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ format, expected_version: manuscript.version }),
+      });
+      if (!response.ok) throw new Error("Export failed: " + response.status);
+      const url = URL.createObjectURL(await response.blob());
+      const anchor = document.createElement("a");
+      anchor.href = url; anchor.download = "researchos-manuscript-v" + manuscript.version + "." + format; anchor.click();
+      URL.revokeObjectURL(url); setNotice(format.toUpperCase() + " export generated.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Export failed"); }
+    finally { setBusy(false); }
+  }
+
+  function signOut() {
+    sessionStorage.removeItem("researchos_token"); setToken(""); setProjects([]); setProjectId("");
+  }
+
+  if (!token) return (
+    <main className="auth-shell">
+      <section className="auth-card">
+        <div className="brand-mark">R</div><p className="eyebrow">EVIDENCE-GROUNDED RESEARCH</p>
+        <h1>ResearchOS</h1><p className="muted">A workspace for literature, evidence, datasets, and manuscripts.</p>
+        <div className="auth-switch">
+          <button className={authMode === "login" ? "active" : ""} onClick={() => setAuthMode("login")}>Sign in</button>
+          <button className={authMode === "register" ? "active" : ""} onClick={() => setAuthMode("register")}>Create account</button>
+        </div>
+        <form onSubmit={authenticate} className="stack-form">
+          <label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
+          <label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={authMode === "register" ? 12 : 1} required /></label>
+          <button className="primary full" disabled={busy}>{busy ? "Please wait…" : authMode === "login" ? "Sign in" : "Create account"}</button>
+        </form>
+        {error && <p className="alert error">{error}</p>}
+      </section>
+    </main>
+  );
+
+  const tabs = ["Overview", "Literature", "Documents", "Datasets", "Manuscripts"];
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand-row"><div className="brand-mark small">R</div><div><strong>ResearchOS</strong><span>Research workspace</span></div></div>
+        <p className="sidebar-label">WORKSPACE</p>
+        <label className="project-select-label">Current project
+          <select value={projectId} onChange={(event) => { setProjectId(event.target.value); setManuscript(null); setCandidates([]); setDataset(null); setEda(null); }}>
+            <option value="">Select a project</option>
+            {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+          </select>
+        </label>
+        <nav className="nav-list">{tabs.map((item) => <button key={item} className={tab === item ? "nav-item selected" : "nav-item"} onClick={() => setTab(item)}>{item}</button>)}</nav>
+        <div className="sidebar-bottom"><span className="status-line"><i className="status-dot" /> API workspace</span><button className="nav-item" onClick={signOut}>Sign out</button></div>
+      </aside>
+      <main className="main-area">
+        <header className="topbar"><div><p className="eyebrow">RESEARCH WORKSPACE</p><h1>{tab}</h1></div><span className="topbar-project">{selectedProject?.name || "No project selected"}</span></header>
+        {error && <div className="alert error">{error}<button onClick={() => setError("")}>Dismiss</button></div>}
+        {notice && <div className="alert success">{notice}<button onClick={() => setNotice("")}>Dismiss</button></div>}
+        {!projectId && tab !== "Overview" && <div className="empty-state"><h2>Select or create a project</h2><p>Research artifacts are scoped to a project.</p></div>}
+
+        {tab === "Overview" && <div className="content-grid">
+          <section className="welcome-panel"><p className="eyebrow">RESEARCH, WITH PROVENANCE</p><h2>Move from research question to evidence-backed output.</h2><p className="muted">Discover papers, inspect source passages, profile datasets, and maintain revisioned manuscripts.</p></section>
+          <section className="panel project-panel"><div className="panel-heading"><div><h2>Your projects</h2><p className="muted">Create a separate workspace for each research effort.</p></div><span className="count">{projects.length}</span></div>
+            {projects.map((project) => <button key={project.id} className="project-row" onClick={() => { setProjectId(project.id); setTab("Literature"); }}><span className="project-icon">R</span><span><strong>{project.name}</strong><small>{project.research_question || "No research question yet"}</small></span><b>→</b></button>)}
+            <form className="create-project-form" onSubmit={createProject}><label>Project name<input value={projectName} onChange={(event) => setProjectName(event.target.value)} placeholder="Research project name" required /></label><label>Research question<input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="What are you investigating?" /></label><button className="primary" disabled={busy}>Create project</button></form>
+          </section>
+          <section className="metric-card"><span>Projects</span><strong>{projects.length}</strong><small>Research workspaces</small></section>
+          <section className="metric-card"><span>API status</span><strong className="healthy">Connected</strong><small>Authenticated session</small></section>
+        </div>}
+
+        {tab === "Literature" && projectId && <div className="two-column">
+          <section className="panel"><h2>Literature discovery</h2><p className="muted">LangGraph retrieval, DOI/title deduplication, and lexical screening.</p>
+            <form className="stack-form" onSubmit={runReview}><label>Research query<input value={reviewQuery} onChange={(event) => setReviewQuery(event.target.value)} minLength={3} placeholder="e.g. graph neural networks in drug discovery" required /></label><button className="primary" disabled={busy}>Discover literature</button></form>
+            <p className="tiny muted">Candidates are not automatically included or excluded. Researcher screening is required.</p>
+            {candidates.map((item, index) => <article className="result-card" key={item.doi || item.title}><div className="result-meta"><span>Candidate {index + 1}</span><span>Score {item.relevance_score.toFixed(2)}</span></div><h3>{item.title}</h3><p className="tiny muted">{item.doi || "DOI unavailable"} · {item.year || "Year unavailable"}</p><p className="tiny muted">{item.screening_rationale}</p><button className="text-button" onClick={() => saveCandidate(item)}>+ Save candidate to paper library</button></article>)}
+          </section>
+          <section className="panel"><h2>Search academic metadata</h2><p className="muted">Search Crossref and save selected records.</p>
+            <form className="stack-form" onSubmit={searchPapers}><label>Paper search<input value={paperQuery} onChange={(event) => setPaperQuery(event.target.value)} minLength={2} required /></label><button className="secondary" disabled={busy}>Search Crossref</button></form>
+            {papers.map((paper, index) => <article className="result-card" key={paper.doi || paper.title + index}><h3>{paper.title}</h3><p className="muted">{paper.authors.join(", ")} · {paper.year || "Year n/a"}</p><button className="text-button" onClick={() => savePaper(paper)}>+ Save to project</button></article>)}
+          </section>
+        </div>}
+
+        {tab === "Documents" && projectId && <div className="two-column">
+          <section className="panel"><p className="eyebrow">SOURCE INGESTION</p><h2>Upload academic PDFs</h2><p className="muted">Extract page-aware chunks and preserve document provenance for evidence retrieval.</p><form className="stack-form" onSubmit={uploadPdf}><label>PDF document<input type="file" accept="application/pdf,.pdf" onChange={(event) => setPdf(event.target.files?.[0] || null)} required /></label><button className="primary" disabled={busy || !pdf}>Upload and index PDF</button></form><div className="info-note">AI extraction is unreviewed. Verify quotations, methods, and findings against the source paper.</div></section>
+          <section className="panel"><p className="eyebrow">EVIDENCE TRACEABILITY</p><h2>Search source passages</h2><form className="stack-form" onSubmit={searchEvidence}><label>Evidence query<input value={evidenceQuery} onChange={(event) => setEvidenceQuery(event.target.value)} minLength={2} placeholder="Search extracted PDF text" required /></label><button className="secondary" disabled={busy}>Search project evidence</button></form>
+            <form className="stack-form claim-form" onSubmit={createClaim}><label>Research claim<input value={claimText} onChange={(event) => setClaimText(event.target.value)} minLength={8} placeholder="Enter a finding or hypothesis to assess" required /></label><button className="primary" disabled={busy}>Create claim</button></form>
+            {claimId && <p className="tiny muted">Active claim: {claimId}</p>}
+            {evidenceResults.map((item) => <article className="result-card" key={item.id}><div className="result-meta"><span>{item.filename} · page {item.page_number}</span><span>{item.relevance_score.toFixed(2)}</span></div><p className="evidence-text">{item.content}</p><button className="text-button" onClick={() => linkEvidence(item)}>Link as candidate support</button></article>)}
+          </section>
+        </div>}
+
+        {tab === "Datasets" && projectId && <div className="two-column">
+          <section className="panel"><p className="eyebrow">EXPERIMENTAL RESEARCH</p><h2>Register a CSV dataset</h2><p className="muted">Validate structure and infer column types from a UTF-8 CSV.</p><form className="stack-form" onSubmit={uploadCsv}><label>CSV file<input type="file" accept=".csv,text/csv" onChange={(event) => setCsv(event.target.files?.[0] || null)} required /></label><button className="primary" disabled={busy || !csv}>Upload dataset</button></form>
+            {dataset && <div className="dataset-summary"><h3>{dataset.filename}</h3><p className="muted">{dataset.row_count.toLocaleString()} rows · {dataset.column_count} columns</p><button className="secondary" onClick={analyzeCsv} disabled={busy}>Run descriptive EDA</button><ul>{dataset.column_schema.columns.map((column) => <li key={column.name}><strong>{column.name}</strong><span>{column.inferred_type} · {column.missing_count} missing</span></li>)}</ul></div>}
+          </section>
+          <section className="panel"><h2>Exploratory analysis</h2>{eda ? <><p className="muted">Rows analyzed: {String(eda.rows_analyzed)}</p><h3>Numeric summaries</h3>{(eda.numeric_summary as Array<Record<string, unknown>> || []).map((item) => <div className="stat-row" key={String(item.column)}><strong>{String(item.column)}</strong><span>Mean {String(item.mean)} · Median {String(item.median)} · Range {String(item.minimum)}–{String(item.maximum)}</span></div>)}<h3>Categorical summaries</h3>{(eda.categorical_summary as Array<Record<string, unknown>> || []).map((item) => <div className="stat-row" key={String(item.column)}><strong>{String(item.column)}</strong><span>{String(item.distinct_count)} distinct values</span></div>)}<div className="info-note">Descriptive statistics do not establish causality.</div></> : <div className="empty-state compact"><p>Upload a dataset and run EDA to view summaries.</p></div>}</section>
+        </div>}
+
+        {tab === "Manuscripts" && projectId && <section className="panel narrow-panel"><p className="eyebrow">PUBLICATION WORKSPACE</p><h2>Revisioned manuscript</h2><p className="muted">Draft a section, preserve revisions, and export your document.</p><form className="stack-form" onSubmit={saveManuscript}><label>Manuscript title<input value={manuscriptTitle} onChange={(event) => setManuscriptTitle(event.target.value)} required /></label><label>Section heading<input value={heading} onChange={(event) => setHeading(event.target.value)} required /></label><label>Section content<textarea value={body} onChange={(event) => setBody(event.target.value)} rows={10} placeholder="Write your research section…" /></label><button className="primary" disabled={busy}>{manuscript ? "Save revision " + (manuscript.version + 1) : "Create manuscript"}</button></form>
+          <div className="citation-picker"><h3>Link project papers to this section</h3><p className="tiny muted">Select saved papers to include in the section bibliography.</p>
+            {savedPapers.length ? savedPapers.map((paper) => <label className="citation-option" key={paper.id}><input type="checkbox" checked={selectedCitationIds.includes(paper.id)} onChange={(event) => setSelectedCitationIds((current) => event.target.checked ? [...current, paper.id] : current.filter((id) => id !== paper.id))} /><span><strong>{paper.title}</strong><small>{paper.authors.join(", ")} · {paper.year || "Year n/a"}</small></span></label>) : <p className="tiny muted">No saved papers yet. Search and save papers in the Literature tab.</p>}
+          </div>
+          {manuscript && <div className="export-panel"><div><strong>Version {manuscript.version}</strong><p className="tiny muted">{manuscript.sections.length} sections saved</p></div><div className="export-buttons"><button className="secondary" onClick={() => exportManuscript("docx")}>DOCX</button><button className="secondary" onClick={() => exportManuscript("latex")}>LaTeX</button><button className="secondary" onClick={() => exportManuscript("pdf")}>PDF</button><button className="secondary" onClick={async () => { const result = await api<typeof integrity>("/projects/" + projectId + "/manuscripts/" + manuscript.id + "/integrity", token); setIntegrity(result); }}>Check citations</button></div></div>}
+          {integrity && <div className={integrity.valid ? "info-note" : "alert error"}>{integrity.valid ? "All citation IDs resolve to project papers." : "Unknown citation IDs: " + integrity.unknown_citation_ids.join(", ")}{integrity.uncited_content_sections.length ? " Uncited sections: " + integrity.uncited_content_sections.join(", ") : ""}</div>}
+          <div className="info-note">Citation ID checks do not prove that a source supports a statement.</div>
+        </section>}
+      </main>
+    </div>
+  );
+}

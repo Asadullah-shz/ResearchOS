@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from app import store
 from app.auth import create_access_token, hash_password
+from app import main as main_module
 
 
 @pytest.fixture(autouse=True)
@@ -22,6 +23,7 @@ def initialize_test_database(monkeypatch, tmp_path):
         str(tmp_path / "uploads"),
     )
     store.init_db()
+    monkeypatch.setattr(main_module, "enforce_auth_rate_limit", lambda *args, **kwargs: None)
     test_user_id = "pytest-default-user"
     with store.connect() as db:
         db.execute("INSERT INTO users (id,email,password_hash,created_at) VALUES (?,?,?,?)", (test_user_id, "pytest-default@example.com", hash_password("pytest-password-2026!"), store.now()))

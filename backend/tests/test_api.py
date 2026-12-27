@@ -104,3 +104,16 @@ def test_login_verifies_dummy_hash_for_unknown_account(monkeypatch):
     assert response.json()["detail"] == "Invalid email or password"
     assert len(calls) == 1
     assert calls[0][1].startswith("pbkdf2_sha256$310000$")
+
+
+def test_cors_preflight_allows_manuscript_put():
+    response = client.options(
+        "/api/v1/projects/example/manuscripts/example",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "PUT",
+            "Access-Control-Request-Headers": "authorization,content-type",
+        },
+    )
+    assert response.status_code == 200
+    assert "PUT" in response.headers["access-control-allow-methods"]

@@ -4,6 +4,7 @@ from pathlib import Path
 from threading import Lock
 from uuid import uuid4
 from datetime import datetime, timezone
+from typing import Any
 from app.config import settings
 
 _lock = Lock()
@@ -11,10 +12,43 @@ _lock = Lock()
 def now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
-def connect() -> sqlite3.Connection:
+class PostgresConnection:
+    """Small DB-API compatibility layer for the store's parameterized SQL."""
+
+    def __init__(self, connection: Any):
+        self.connection = connection
+
+    def execute(self, query: str, params: tuple | list = ()):
+        return self.connection.execute(query.replace("?", "%s"), params)
+
+    def executescript(self, script: str) -> None:
+        for statement in script.split(";"):
+            if statement.strip():
+                self.execute(statement)
+
+    def __enter__(self):
+        self.connection.__enter__()
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return self.connection.__exit__(exc_type, exc_value, traceback)
+
+
+def connect():
     url = settings.database_url
+    if url.startswith(("postgresql://", "postgresql+psycopg://")):
+        import psycopg
+        from psycopg.rows import dict_row
+
+        normalized_url = url.replace("postgresql+psycopg://", "postgresql://", 1)
+        connection = psycopg.connect(
+            normalized_url,
+            row_factory=dict_row,
+            connect_timeout=5,
+        )
+        return PostgresConnection(connection)
     if not url.startswith("sqlite:///"):
-        raise RuntimeError("This initial runtime supports SQLite only; PostgreSQL adapter is not implemented yet.")
+        raise RuntimeError("DATABASE_URL must use SQLite or PostgreSQL")
     path = url.removeprefix("sqlite:///")
     if path != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -24,9 +58,19 @@ def connect() -> sqlite3.Connection:
     return db
 
 def init_db() -> None:
+    if settings.environment.strip().lower() == "production":
+        with connect() as db:
+            try:
+                migration = db.execute("SELECT version_num FROM alembic_version").fetchone()
+            except Exception as exc:
+                raise RuntimeError("Production database is not migrated; run 'alembic upgrade head' before starting ResearchOS") from exc
+            if not migration:
+                raise RuntimeError("Production database has no Alembic revision; run 'alembic upgrade head' before starting ResearchOS")
+        return
+
     with _lock, connect() as db:
         db.executescript("""
-        CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', research_question TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, owner_user_id TEXT REFERENCES users(id));
         CREATE TABLE IF NOT EXISTS project_members (project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, role TEXT NOT NULL CHECK(role IN ('owner','editor','viewer')), created_at TEXT NOT NULL, PRIMARY KEY(project_id,user_id));
         CREATE TABLE IF NOT EXISTS papers (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, title TEXT NOT NULL, authors TEXT NOT NULL DEFAULT '[]', year INTEGER, doi TEXT, abstract TEXT NOT NULL DEFAULT '', source_url TEXT, created_at TEXT NOT NULL, UNIQUE(project_id, doi));
@@ -40,12 +84,24 @@ def init_db() -> None:
         CREATE INDEX IF NOT EXISTS idx_claims_project ON evidence_claims(project_id); CREATE INDEX IF NOT EXISTS idx_claim_evidence_claim ON claim_evidence(claim_id);
         CREATE TABLE IF NOT EXISTS analysis_runs (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE, provider TEXT NOT NULL, model TEXT NOT NULL, status TEXT NOT NULL, result_json TEXT NOT NULL, input_chunk_ids TEXT NOT NULL, warnings_json TEXT NOT NULL, created_at TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS idx_analysis_document ON analysis_runs(project_id, document_id, created_at);
+        CREATE TABLE IF NOT EXISTS workflow_runs (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, workflow_type TEXT NOT NULL, query TEXT NOT NULL, provider TEXT NOT NULL, status TEXT NOT NULL, result_json TEXT NOT NULL, created_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_workflow_runs_project ON workflow_runs(project_id, created_at);
+        CREATE TABLE IF NOT EXISTS datasets (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, filename TEXT NOT NULL, file_path TEXT NOT NULL, sha256 TEXT NOT NULL, byte_size INTEGER NOT NULL, row_count INTEGER NOT NULL, column_count INTEGER NOT NULL, schema_json TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(project_id, sha256));
+        CREATE INDEX IF NOT EXISTS idx_datasets_project ON datasets(project_id, created_at);
+        CREATE TABLE IF NOT EXISTS dataset_analyses (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, dataset_id TEXT NOT NULL REFERENCES datasets(id) ON DELETE CASCADE, status TEXT NOT NULL, result_json TEXT NOT NULL, created_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_dataset_analyses_dataset ON dataset_analyses(project_id, dataset_id, created_at);
+        CREATE TABLE IF NOT EXISTS manuscripts (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, title TEXT NOT NULL, current_version INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS manuscript_revisions (id TEXT PRIMARY KEY, manuscript_id TEXT NOT NULL REFERENCES manuscripts(id) ON DELETE CASCADE, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, version INTEGER NOT NULL, content_json TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(manuscript_id, version));
+        CREATE INDEX IF NOT EXISTS idx_manuscripts_project ON manuscripts(project_id, updated_at);
         """)
-        project_columns = {row["name"] for row in db.execute("PRAGMA table_info(projects)")}
-        if "owner_user_id" not in project_columns:
-            db.execute("ALTER TABLE projects ADD COLUMN owner_user_id TEXT REFERENCES users(id)")
+        if isinstance(db, sqlite3.Connection):
+            project_columns = {row["name"] for row in db.execute("PRAGMA table_info(projects)")}
+            if "owner_user_id" not in project_columns:
+                db.execute("ALTER TABLE projects ADD COLUMN owner_user_id TEXT REFERENCES users(id)")
+        else:
+            db.execute("ALTER TABLE projects ADD COLUMN IF NOT EXISTS owner_user_id TEXT REFERENCES users(id)")
 
-def row_dict(row: sqlite3.Row) -> dict:
+def row_dict(row: Any) -> dict:
     item = dict(row)
     for field in ("authors", "tags"):
         if field in item: item[field] = json.loads(item[field])
@@ -59,7 +115,7 @@ def create_user(email: str, password_hash: str) -> dict:
 
 def get_user_by_email(email: str) -> dict | None:
     with connect() as db:
-        row = db.execute("SELECT * FROM users WHERE email=? COLLATE NOCASE", (email,)).fetchone()
+        row = db.execute("SELECT * FROM users WHERE LOWER(email)=LOWER(?)", (email,)).fetchone()
         return dict(row) if row else None
 
 def create_project(data: dict, owner_user_id: str | None = None) -> dict:
@@ -209,3 +265,217 @@ def list_analysis_runs(project_id: str, document_id: str) -> list[dict]:
             for key in ("result_json", "input_chunk_ids", "warnings_json"): item[key] = json.loads(item[key])
             output.append(item)
         return output
+
+
+def save_workflow_run(project_id: str, workflow_type: str, query: str, provider: str, status: str, result: dict) -> dict:
+    ident, stamp = str(uuid4()), now()
+    with _lock, connect() as db:
+        db.execute(
+            "INSERT INTO workflow_runs (id,project_id,workflow_type,query,provider,status,result_json,created_at) VALUES (?,?,?,?,?,?,?,?)",
+            (ident, project_id, workflow_type, query, provider, status, json.dumps(result), stamp),
+        )
+        return {
+            "id": ident,
+            "project_id": project_id,
+            "workflow_type": workflow_type,
+            "query": query,
+            "provider": provider,
+            "status": status,
+            "result": result,
+            "created_at": stamp,
+        }
+
+
+def list_workflow_runs(project_id: str, workflow_type: str | None = None) -> list[dict]:
+    with connect() as db:
+        if workflow_type:
+            rows = db.execute(
+                "SELECT * FROM workflow_runs WHERE project_id=? AND workflow_type=? ORDER BY created_at DESC",
+                (project_id, workflow_type),
+            )
+        else:
+            rows = db.execute(
+                "SELECT * FROM workflow_runs WHERE project_id=? ORDER BY created_at DESC",
+                (project_id,),
+            )
+        output = []
+        for row in rows:
+            item = dict(row)
+            item["result"] = json.loads(item.pop("result_json"))
+            output.append(item)
+        return output
+
+
+def get_workflow_run(project_id: str, workflow_id: str) -> dict | None:
+    with connect() as db:
+        row = db.execute(
+            "SELECT * FROM workflow_runs WHERE id=? AND project_id=?",
+            (workflow_id, project_id),
+        ).fetchone()
+        if not row:
+            return None
+        item = dict(row)
+        item["result"] = json.loads(item.pop("result_json"))
+        return item
+
+
+def create_dataset(project_id: str, data: dict) -> dict:
+    ident, stamp = data.get("id") or str(uuid4()), now()
+    with _lock, connect() as db:
+        db.execute(
+            "INSERT INTO datasets (id,project_id,filename,file_path,sha256,byte_size,row_count,column_count,schema_json,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (ident, project_id, data["filename"], data["file_path"], data["sha256"], data["byte_size"], data["row_count"], data["column_count"], json.dumps(data["schema"]), stamp),
+        )
+        row = db.execute(
+            "SELECT id,project_id,filename,sha256,byte_size,row_count,column_count,schema_json,created_at FROM datasets WHERE id=?",
+            (ident,),
+        ).fetchone()
+        item = dict(row)
+        item["schema"] = json.loads(item.pop("schema_json"))
+        return item
+
+
+def list_datasets(project_id: str) -> list[dict]:
+    with connect() as db:
+        rows = db.execute(
+            "SELECT id,project_id,filename,sha256,byte_size,row_count,column_count,schema_json,created_at FROM datasets WHERE project_id=? ORDER BY created_at DESC",
+            (project_id,),
+        )
+        output = []
+        for row in rows:
+            item = dict(row)
+            item["schema"] = json.loads(item.pop("schema_json"))
+            output.append(item)
+        return output
+
+
+def get_dataset(project_id: str, dataset_id: str) -> dict | None:
+    with connect() as db:
+        row = db.execute(
+            "SELECT id,project_id,filename,file_path,sha256,byte_size,row_count,column_count,schema_json,created_at FROM datasets WHERE id=? AND project_id=?",
+            (dataset_id, project_id),
+        ).fetchone()
+        if not row:
+            return None
+        item = dict(row)
+        item["schema"] = json.loads(item.pop("schema_json"))
+        return item
+
+
+def save_dataset_analysis(project_id: str, dataset_id: str, result: dict) -> dict:
+    ident, stamp = str(uuid4()), now()
+    status = result.get("status", "candidate_unreviewed")
+    with _lock, connect() as db:
+        db.execute(
+            "INSERT INTO dataset_analyses (id,project_id,dataset_id,status,result_json,created_at) VALUES (?,?,?,?,?,?)",
+            (ident, project_id, dataset_id, status, json.dumps(result), stamp),
+        )
+    return {
+        "id": ident,
+        "project_id": project_id,
+        "dataset_id": dataset_id,
+        "status": status,
+        "result": result,
+        "created_at": stamp,
+    }
+
+
+def list_dataset_analyses(project_id: str, dataset_id: str) -> list[dict]:
+    with connect() as db:
+        rows = db.execute(
+            "SELECT id,project_id,dataset_id,status,result_json,created_at FROM dataset_analyses WHERE project_id=? AND dataset_id=? ORDER BY created_at DESC",
+            (project_id, dataset_id),
+        )
+        output = []
+        for row in rows:
+            item = dict(row)
+            item["result"] = json.loads(item.pop("result_json"))
+            output.append(item)
+        return output
+
+
+def create_manuscript(project_id: str, title: str, sections: list[dict]) -> dict:
+    ident, stamp = str(uuid4()), now()
+    content = {"title": title, "sections": sections}
+    with _lock, connect() as db:
+        db.execute(
+            "INSERT INTO manuscripts (id,project_id,title,current_version,created_at,updated_at) VALUES (?,?,?,?,?,?)",
+            (ident, project_id, title, 1, stamp, stamp),
+        )
+        db.execute(
+            "INSERT INTO manuscript_revisions (id,manuscript_id,project_id,version,content_json,created_at) VALUES (?,?,?,?,?,?)",
+            (str(uuid4()), ident, project_id, 1, json.dumps(content), stamp),
+        )
+    return {"id": ident, "project_id": project_id, "title": title, "version": 1, "sections": sections, "created_at": stamp, "updated_at": stamp}
+
+
+def get_manuscript(project_id: str, manuscript_id: str) -> dict | None:
+    with connect() as db:
+        row = db.execute(
+            "SELECT * FROM manuscripts WHERE id=? AND project_id=?",
+            (manuscript_id, project_id),
+        ).fetchone()
+        if not row:
+            return None
+        revision = db.execute(
+            "SELECT content_json FROM manuscript_revisions WHERE manuscript_id=? AND version=?",
+            (manuscript_id, row["current_version"]),
+        ).fetchone()
+        content = json.loads(revision["content_json"]) if revision else {"title": row["title"], "sections": []}
+        return {
+            "id": row["id"],
+            "project_id": row["project_id"],
+            "title": row["title"],
+            "version": row["current_version"],
+            "sections": content.get("sections", []),
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
+
+def list_manuscripts(project_id: str) -> list[dict]:
+    with connect() as db:
+        rows = db.execute(
+            "SELECT * FROM manuscripts WHERE project_id=? ORDER BY updated_at DESC",
+            (project_id,),
+        )
+        output = []
+        for row in rows:
+            revision = db.execute(
+                "SELECT content_json FROM manuscript_revisions WHERE manuscript_id=? AND version=?",
+                (row["id"], row["current_version"]),
+            ).fetchone()
+            content = json.loads(revision["content_json"]) if revision else {"sections": []}
+            output.append({
+                "id": row["id"],
+                "project_id": row["project_id"],
+                "title": row["title"],
+                "version": row["current_version"],
+                "sections": content.get("sections", []),
+                "created_at": row["created_at"],
+                "updated_at": row["updated_at"],
+            })
+        return output
+
+
+def update_manuscript(project_id: str, manuscript_id: str, title: str, sections: list[dict], expected_version: int) -> dict:
+    stamp = now()
+    with _lock, connect() as db:
+        cursor = db.execute(
+            "UPDATE manuscripts SET title=?,current_version=current_version+1,updated_at=? WHERE id=? AND project_id=? AND current_version=?",
+            (title, stamp, manuscript_id, project_id, expected_version),
+        )
+        if cursor.rowcount != 1:
+            exists = db.execute(
+                "SELECT id FROM manuscripts WHERE id=? AND project_id=?",
+                (manuscript_id, project_id),
+            ).fetchone()
+            if not exists:
+                return {}
+            raise ValueError("Manuscript version conflict; fetch the latest revision before updating")
+        next_version = expected_version + 1
+        db.execute(
+            "INSERT INTO manuscript_revisions (id,manuscript_id,project_id,version,content_json,created_at) VALUES (?,?,?,?,?,?)",
+            (str(uuid4()), manuscript_id, project_id, next_version, json.dumps({"title": title, "sections": sections}), stamp),
+        )
+    return get_manuscript(project_id, manuscript_id)

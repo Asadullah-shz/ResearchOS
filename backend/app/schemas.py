@@ -161,3 +161,80 @@ class ProjectMemberResponse(BaseModel):
     user_id: str
     email: str
     role: Literal["owner", "editor", "viewer"]
+
+
+class LiteratureReviewRequest(BaseModel):
+    query: str = Field(min_length=3, max_length=300)
+    provider: Literal["crossref", "openalex"] = "crossref"
+    page: int = Field(default=1, ge=1, le=100)
+    per_page: int = Field(default=20, ge=1, le=20)
+
+
+class LiteratureReviewResponse(BaseModel):
+    id: str
+    project_id: str
+    query: str
+    provider: Literal["crossref", "openalex"]
+    status: Literal["candidate_unreviewed"]
+    summary: dict
+    candidates: list[dict]
+    warnings: list[str]
+    created_at: datetime
+
+
+class DatasetResponse(BaseModel):
+    id: str
+    project_id: str
+    filename: str
+    sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
+    byte_size: int = Field(gt=0)
+    row_count: int = Field(ge=1)
+    column_count: int = Field(ge=1)
+    column_schema: dict
+    created_at: datetime
+
+
+class DatasetAnalysisRequest(BaseModel):
+    max_rows: int = Field(default=100000, ge=1, le=100000)
+
+
+class DatasetAnalysisResponse(BaseModel):
+    id: str
+    project_id: str
+    dataset_id: str
+    status: Literal["candidate_unreviewed"]
+    result: dict
+    created_at: datetime
+
+
+class ManuscriptSectionInput(BaseModel):
+    heading: str = Field(min_length=1, max_length=250)
+    body: str = Field(default="", max_length=50000)
+    order: int = Field(default=0, ge=0, le=500)
+    citations: list[str] = Field(default_factory=list, max_length=100)
+
+
+class ManuscriptCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    sections: list[ManuscriptSectionInput] = Field(default_factory=list, max_length=100)
+
+
+class ManuscriptUpdate(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    expected_version: int = Field(ge=1)
+    sections: list[ManuscriptSectionInput] = Field(default_factory=list, max_length=100)
+
+
+class ManuscriptResponse(BaseModel):
+    id: str
+    project_id: str
+    title: str
+    version: int
+    sections: list[dict]
+    created_at: datetime
+    updated_at: datetime
+
+
+class ManuscriptExportRequest(BaseModel):
+    format: Literal["docx", "latex", "pdf"]
+    expected_version: int = Field(ge=1)

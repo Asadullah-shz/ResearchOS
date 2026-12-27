@@ -206,6 +206,107 @@ Added a PDF ingestion integration test that uploads a document to one project an
 
 ## Shared authentication rate limiting — 2026-12-23
 
+- Added a Redis-backed fixed-window limiter for public registration and login endpoints. Redis Lua performs INCR + first-write expiry atomically, so limits are shared across API workers rather than held in process memory.
+- Registration is limited to 3 attempts per 15-minute identity window; login is limited to 5. Identity keys combine client IP and normalized email, then hash the value before storage.
+- The API returns HTTP 429 with Retry-After when a limit is exceeded. Redis outages fail closed with HTTP 503; the API does not silently disable throttling.
+- Added Redis to Docker Compose with persistent storage, health checks, and API startup dependency. Added REDIS_URL configuration and the redis-py dependency.
+- Added unit tests for allowed requests, exceeded limits, scope isolation, identity hashing, invalid configuration, and Redis outage behavior.
+- CI is the verification gate for this branch; no test execution is claimed until the push-triggered run completes.
+- Remaining security work: distributed abuse controls for password reset/recovery when implemented, proxy-aware trusted client IP handling, operational Redis ACL/TLS/secrets, and monitoring.
+
+Next: complete and verify SQLAlchemy/Alembic PostgreSQL persistence. The current application data store still uses SQLite and must not be described as production-ready.
+
+
+## LangGraph literature-discovery workflow — 2026-12-23
+
+- Added a compiled LangGraph state graph with retrieval, DOI/title deduplication and lexical relevance ranking, and result summarization nodes.
+- Exposed project-scoped POST, list, and detail endpoints under `/api/v1/projects/{project_id}/literature/reviews`.
+- Persisted workflow output, provider, query, status, and timestamps in a project-scoped workflow_runs table. Existing SQLite databases create the table during normal startup.
+- Candidate records retain provider metadata, matched query terms, relevance score, and an explicit awaiting-researcher-screening status.
+- The workflow is intentionally described as literature discovery and triage, not a completed systematic review or scientific synthesis. It does not automatically include/exclude studies or assert study quality.
+- Added tests for DOI deduplication, relevance ordering, empty results, API persistence, and cross-project isolation.
+- CI must pass before this workflow is considered verified.
+- Remaining orchestration work: durable LangGraph checkpoint backend, async job execution, cancellation/retry controls, cost/time budgets, human approval transitions, and formal review protocol support.
+
+
+## CSV dataset ingestion — 2026-12-23
+
+- Added bounded UTF-8 CSV parsing with configurable upload-size cap, 100,000-row and 200-column limits, unique/non-empty header checks, malformed-row rejection, and empty-file rejection.
+- Added conservative per-column inference for integer, number, boolean, date, string, and unknown values. Missing-value counts and bounded sample values are included; inference is explicitly advisory.
+- Added SHA-256 fingerprints and project-scoped duplicate protection. Raw files are stored under generated IDs rather than user-provided paths; database metadata stores the inferred schema.
+- Added authenticated project-scoped upload, list, and detail endpoints. Cross-project dataset access returns not found.
+- Added tests for parsing/inference, invalid encodings, duplicate headers, malformed rows, row limits, upload metadata, duplicate uploads, file types, and project isolation.
+- Current limitation: this milestone registers and profiles datasets; it does not yet run statistical analyses or persist versioned experiment results. Dataset files remain on local volume storage, not object storage.
+- CI must pass before this milestone is considered verified.
+
+
+## Deterministic exploratory dataset analysis — 2026-12-23
+
+- Added a bounded EDA service for registered CSV files. Numeric columns receive count, missing count, mean, median, standard deviation, minimum, and maximum; string/boolean columns receive distinct counts and top-value frequencies.
+- Analysis accepts an explicit row ceiling (1–100,000), persists every run, and exposes project-scoped create/list endpoints.
+- Outputs are marked candidate/unreviewed and include limitations: no causal inference, hypothesis testing, imputation, or model fitting is performed.
+- Added service tests for descriptive statistics and row bounds, plus API tests for analysis persistence and retrieval.
+- Remaining: dataset versioning, date/categorical association analysis, approved statistical test plans, reproducible execution environments, and exportable analysis artifacts.
+
+
+## Revisioned manuscripts and exports — 2026-12-23
+
+- Added project-scoped manuscript documents and immutable JSON revisions. Updates require the expected current version and return HTTP 409 for stale edits.
+- Added section headings, ordered body content, and references to project paper IDs.
+- Added deterministic integrity checks for citation IDs that do not exist in the project and sections containing text without linked paper IDs. These checks do not prove that cited sources support the prose.
+- Added DOCX, LaTeX source, and PDF export. Exports include referenced project papers in a numbered bibliography and append citation markers to the associated sections.
+- Export requests require the current manuscript version; stale export attempts are rejected. Generated artifacts use server-generated filenames under the project export directory.
+- Added tests for manuscript creation, revision increments, optimistic concurrency conflicts, citation integrity, and all three export formats.
+- Remaining: rich-text editing, citation style templates (APA/IEEE/Chicago), inline citation placement, bibliography metadata quality checks, claim-to-passage support validation, and artifact retention/cleanup.
+
+
+## PostgreSQL runtime adapter — 2026-12-23
+
+- Added a psycopg 3 PostgreSQL connection adapter for the existing store interface. It translates the store's qmark placeholders to psycopg placeholders and executes the schema statements transactionally.
+- Kept SQLite as the lightweight local/test backend. PostgreSQL URLs (including `postgresql+psycopg://`) now select the PostgreSQL driver.
+- Reworked case-insensitive email lookup to use portable LOWER() expressions and made the owner-column compatibility step PostgreSQL-aware.
+- Docker Compose now provisions PostgreSQL 16 and Redis, with health-gated API startup. The Compose credentials are development-only.
+- CI provisions PostgreSQL 16 and includes a real PostgreSQL initialization, account, project-membership, and paper CRUD integration test.
+- Important remaining work: Alembic-managed versioned migrations, PostgreSQL concurrency/transaction tests for all store operations, backup/restore, TLS/secret management, and production deployment validation. The current schema bootstrap is not a replacement for Alembic.
+
+
+## Alembic schema lifecycle — 2026-12-23
+
+- Added Alembic configuration and an initial PostgreSQL migration covering users, projects/membership, papers/notes, PDF documents/chunks, claims/evidence, LLM analysis, workflow runs, datasets/EDA, and manuscripts/revisions.
+- CI now starts PostgreSQL 16, runs `alembic upgrade head`, and then runs the PostgreSQL store integration tests.
+- Production startup no longer attempts ad-hoc DDL. It requires an existing Alembic revision table and fails fast with the migration command when the database has not been migrated.
+- Development/test startup retains the lightweight schema bootstrap path.
+- The migration currently uses explicit SQL DDL with `IF NOT EXISTS`; future schema changes must be added as new forward migrations. Destructive downgrade is intended for controlled development/recovery only and must not be used as an unreviewed production rollback.
+
+
+## React researcher workspace — 2026-12-23
+
+- Added a Vite + React + TypeScript frontend with authenticated registration/login and project selection/creation.
+- Added working screens for Crossref search/import, LangGraph literature discovery, PDF ingestion, CSV registration and descriptive EDA, and revisioned manuscript editing with DOCX/LaTeX/PDF export.
+- Access tokens are held in sessionStorage for the active browser session. The API base URL is configurable through `VITE_API_URL`.
+- Added a frontend Docker Compose service and a Node 22 TypeScript/Vite production build step to Backend CI.
+- This is a functional MVP workspace, not the finished product UI. Remaining: manuscript library/history loading, citation selection UI, evidence graph visualization, workflow job progress, accessibility/E2E coverage, deployment-grade static hosting, and visual regression tests.
+
+
+## Frontend evidence-to-claim workflow — 2026-12-23
+
+- Added project-scoped evidence search to the PDF workspace, displaying source filename, page, excerpt, and lexical relevance score.
+- Added claim creation and candidate-support linking from a retrieved source chunk. The UI labels the relation as candidate and retains the researcher-review requirement.
+- This closes the basic researcher interaction loop from PDF ingestion to retrieval to claim/evidence association.
+- Remaining: display claim assessment summaries, allow supports/contradicts/qualifies relation selection, and provide researcher assessment controls.
+
+
+## Manuscript citation interaction — 2026-12-23
+
+- The React manuscript workspace now loads saved project papers and the latest manuscript revision when a project is selected.
+- Authors can attach existing project paper IDs to the current section, preserve those references in the next revision, and invoke the backend citation-ID integrity check before export.
+- The UI reports unresolved paper IDs and uncited content sections. It explicitly does not claim source-support verification.
+
+
+## Literature candidate import interaction — 2026-12-23
+
+- Added a direct action on each LangGraph discovery candidate to import its normalized provider metadata into the current project's paper library.
+- Imported candidate records can then be selected as manuscript citations. Duplicate DOI protection remains enforced by the backend.
 - Added Redis-backed fixed-window throttling for public registration and login endpoints: 5 registration attempts and 10 login attempts per client IP per 15-minute window.
 - Each attempt is counted with one atomic Redis Lua operation, so concurrent API workers share the same limit. Redis keys use a SHA-256 digest of the client IP and fixed action names; email addresses and raw IPs are not stored in keys.
 - Exceeded limits return HTTP 429 with a bounded `Retry-After` value. Redis errors fail closed with HTTP 503. Production settings now require a Redis URL; local development/test may omit Redis, while Docker Compose provisions a health-checked Redis service.
