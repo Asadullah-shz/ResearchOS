@@ -8,6 +8,7 @@ from app import store
 from app.dataset_quality import inspect_dataset, make_split
 from app.evidence_extraction import extract_evidence_candidates
 from app.literature_quality import assess_source_metadata
+from app.academic_search import search_arxiv, search_europe_pmc
 
 client = TestClient(app)
 
@@ -151,3 +152,32 @@ def test_approved_baseline_experiment_is_reproducible_and_gated(monkeypatch, tmp
     assert result["result"]["model"] == "RandomForestClassifier"
     assert result["manifest"]["dataset_sha256"] == dataset["sha256"]
     assert result["manifest"]["seed"] == 42
+
+
+
+def test_arxiv_and_europe_pmc_adapters_normalize_records():
+    arxiv_xml = """<?xml version="1.0" encoding="UTF-8"?>
+    <feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">
+      <entry><id>https://arxiv.org/abs/2401.12345</id><published>2024-01-02T00:00:00Z</published>
+      <title>Evidence grounded research agents</title><summary>Methods and findings in research agents.</summary>
+      <author><name>Example Author</name></author><arxiv:doi>10.1234/example</arxiv:doi></entry>
+    </feed>"""
+    def arxiv_handler(request):
+        return httpx.Response(200, text=arxiv_xml, headers={"Content-Type": "application/atom+xml"})
+    with httpx.Client(transport=httpx.MockTransport(arxiv_handler)) as session:
+        arxiv = search_arxiv("research agents", 1, 10, session)
+    assert arxiv[0].provider == "arxiv"
+    assert arxiv[0].year == 2024
+    assert arxiv[0].doi == "10.1234/example"
+
+    def epmc_handler(request):
+        return httpx.Response(200, json={"resultList": {"result": [{
+            "id": "123", "pmid": "123", "pmcid": "PMC123", "title": "Clinical evidence study",
+            "authorString": "One Author, Two Author", "firstPublicationDate": "2023-05-01",
+            "doi": "10.5678/clinical", "abstractText": "A structured clinical abstract."
+        }]}})
+    with httpx.Client(transport=httpx.MockTransport(epmc_handler)) as session:
+        epmc = search_europe_pmc("clinical evidence", 1, 10, session)
+    assert epmc[0].provider == "europe_pmc"
+    assert epmc[0].source_url == "https://europepmc.org/articles/PMC123"
+    assert len(epmc[0].authors) == 2
