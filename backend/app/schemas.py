@@ -302,3 +302,15 @@ class ApprovalResponse(BaseModel):
     rationale: str
     created_at: datetime
     decided_at: datetime | None = None
+
+
+class ResearchWorkflowCreate(BaseModel):
+    plan_id: str = Field(min_length=1, max_length=100)
+    plan_version: int = Field(ge=1)
+    query: str = Field(default="", max_length=300)
+    provider: Literal["crossref", "openalex"] = "crossref"
+
+
+class ResearchWorkflowDecision(BaseModel):
+    decision: Literal["approved", "changes_requested", "rejected"]
+    rationale: str = Field(default="", max_length=4000)
