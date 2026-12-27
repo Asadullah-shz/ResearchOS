@@ -31,7 +31,7 @@ def test_ndcg_rewards_better_ordering():
 
 
 def test_empty_judgments_are_well_defined():
-    assert precision_at_k(["a"], set(), 5) == pytest.approx(0.2)
+    assert precision_at_k(["a"], set(), 5) == 0.0
     assert recall_at_k(["a"], set(), 5) == 0.0
     assert ndcg_at_k(["a"], {}, 5) == 0.0
 
@@ -49,7 +49,7 @@ def test_ndcg_rejects_invalid_grades():
 
 def test_evaluate_ranking_returns_expected_metrics():
     result = evaluate_ranking(
-        ["paper-1", "paper-3", "paper-2"],
+        ["paper-1", "paper-2", "paper-3"],
         {"paper-1", "paper-2"},
         k=2,
         graded_relevance={"paper-1": 2, "paper-2": 1, "paper-3": 0},
