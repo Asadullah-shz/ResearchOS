@@ -248,3 +248,69 @@ class ManuscriptResponse(BaseModel):
 class ManuscriptExportRequest(BaseModel):
     format: Literal["docx", "latex", "pdf"]
     expected_version: int = Field(ge=1)
+
+
+class ResearchPlanCreate(BaseModel):
+    title: str = Field(min_length=3, max_length=300)
+    research_question: str = Field(min_length=10, max_length=4000)
+    objectives: list[str] = Field(min_length=1, max_length=30)
+    hypotheses: list[str] = Field(default_factory=list, max_length=30)
+    methodology: str = Field(min_length=20, max_length=20000)
+    inclusion_criteria: list[str] = Field(default_factory=list, max_length=50)
+    exclusion_criteria: list[str] = Field(default_factory=list, max_length=50)
+    planned_outputs: list[str] = Field(default_factory=list, max_length=30)
+    assumptions: list[str] = Field(default_factory=list, max_length=50)
+
+
+class ResearchPlanResponse(BaseModel):
+    id: str
+    project_id: str
+    version: int
+    status: Literal["draft", "awaiting_approval", "approved", "changes_requested"]
+    content: dict
+    content_sha256: str
+    created_by: str
+    created_at: datetime
+
+
+class ApprovalRequestCreate(BaseModel):
+    milestone: Literal["protocol", "evidence_base", "dataset_methods", "experiment_execution", "findings", "manuscript", "publication"]
+    artifact_type: Literal["research_plan", "dataset", "analysis", "manuscript", "workflow"]
+    artifact_id: str = Field(min_length=1, max_length=100)
+    artifact_version: int = Field(ge=1)
+    artifact_sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
+    summary: str = Field(min_length=10, max_length=5000)
+
+
+class ApprovalDecision(BaseModel):
+    decision: Literal["approved", "changes_requested", "rejected"]
+    rationale: str = Field(min_length=5, max_length=5000)
+
+
+class ApprovalResponse(BaseModel):
+    id: str
+    project_id: str
+    milestone: str
+    artifact_type: str
+    artifact_id: str
+    artifact_version: int
+    artifact_sha256: str
+    summary: str
+    status: Literal["pending", "approved", "changes_requested", "rejected", "stale"]
+    requested_by: str
+    decided_by: str | None = None
+    rationale: str
+    created_at: datetime
+    decided_at: datetime | None = None
+
+
+class ResearchWorkflowCreate(BaseModel):
+    plan_id: str = Field(min_length=1, max_length=100)
+    plan_version: int = Field(ge=1)
+    query: str = Field(default="", max_length=300)
+    provider: Literal["crossref", "openalex"] = "crossref"
+
+
+class ResearchWorkflowDecision(BaseModel):
+    decision: Literal["approved", "changes_requested", "rejected"]
+    rationale: str = Field(default="", max_length=4000)

@@ -117,3 +117,164 @@ def test_cors_preflight_allows_manuscript_put():
     )
     assert response.status_code == 200
     assert "PUT" in response.headers["access-control-allow-methods"]
+
+
+def test_parquet_dataset_upload_and_analysis(monkeypatch, tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    monkeypatch.setattr(store.settings, "database_url", f"sqlite:///{tmp_path}/parquet.db")
+    monkeypatch.setattr(store.settings, "storage_dir", str(tmp_path / "storage"))
+    store.init_db()
+    headers = register_and_login()
+    project = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={"name": "Parquet integration test"},
+    )
+    assert project.status_code == 201
+    project_id = project.json()["id"]
+
+    sink = pa.BufferOutputStream()
+    pq.write_table(
+        pa.table({"score": [1.0, 2.0, 3.0], "system": ["A", "A", "B"]}),
+        sink,
+    )
+    uploaded = client.post(
+        f"/api/v1/projects/{project_id}/datasets/upload",
+        headers=headers,
+        files={"file": ("benchmark.parquet", sink.getvalue().to_pybytes(), "application/vnd.apache.parquet")},
+    )
+    assert uploaded.status_code == 201
+    dataset = uploaded.json()
+    assert dataset["filename"] == "benchmark.parquet"
+    assert dataset["row_count"] == 3
+    assert dataset["column_count"] == 2
+
+    analysis = client.post(
+        f"/api/v1/projects/{project_id}/datasets/{dataset['id']}/analysis",
+        headers=headers,
+        json={"max_rows": 100},
+    )
+    assert analysis.status_code == 201
+    assert analysis.json()["result"]["source_format"] == "parquet"
+    assert analysis.json()["result"]["numeric_summary"][0]["mean"] == 2.0
+
+
+def test_research_plan_revision_and_milestone_approval(monkeypatch, tmp_path):
+    import hashlib
+    import json
+
+    monkeypatch.setattr(store.settings, "database_url", f"sqlite:///{tmp_path}/planning.db")
+    store.init_db()
+    headers = register_and_login()
+    project = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={"name": "Planning lifecycle", "research_question": "How do AI agents resolve software engineering tasks?"},
+    )
+    assert project.status_code == 201
+    project_id = project.json()["id"]
+
+    payload = {
+        "title": "Research protocol",
+        "research_question": "How effectively do LLM agents resolve real-world software engineering tasks?",
+        "objectives": ["Compare agent architectures", "Assess benchmark limitations"],
+        "hypotheses": ["Tool interface design influences task success"],
+        "methodology": "Conduct a structured literature review and analyze benchmark-level outcomes.",
+        "inclusion_criteria": ["Peer-reviewed or preprint primary studies"],
+        "exclusion_criteria": ["Studies without an identifiable evaluation method"],
+        "planned_outputs": ["Evidence matrix", "Manuscript"],
+        "assumptions": ["Reported benchmark results are independently reproducible only when artifacts are available"],
+    }
+    created = client.post(f"/api/v1/projects/{project_id}/research-plans", headers=headers, json=payload)
+    assert created.status_code == 201, created.text
+    plan = created.json()
+    assert plan["version"] == 1
+    assert plan["status"] == "draft"
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    assert plan["content_sha256"] == hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    approval_payload = {
+        "milestone": "protocol",
+        "artifact_type": "research_plan",
+        "artifact_id": plan["id"],
+        "artifact_version": plan["version"],
+        "artifact_sha256": plan["content_sha256"],
+        "summary": "Approve the research question, objectives, hypotheses and methodology before evidence collection.",
+    }
+    approval_response = client.post(f"/api/v1/projects/{project_id}/approvals", headers=headers, json=approval_payload)
+    assert approval_response.status_code == 201, approval_response.text
+    approval = approval_response.json()
+    assert approval["status"] == "pending"
+    duplicate = client.post(f"/api/v1/projects/{project_id}/approvals", headers=headers, json=approval_payload)
+    assert duplicate.status_code == 409
+    assert client.get(f"/api/v1/projects/{project_id}/research-plans/{plan['id']}", headers=headers).json()["status"] == "awaiting_approval"
+
+    revision_payload = {**payload, "methodology": "Revised methodology: conduct a structured literature review, preregister screening criteria, and analyze benchmark-level outcomes."}
+    blocked = client.post(f"/api/v1/projects/{project_id}/research-plans/{plan['id']}/revisions", headers=headers, json=revision_payload)
+    assert blocked.status_code == 409
+
+    decision = client.post(
+        f"/api/v1/projects/{project_id}/approvals/{approval['id']}/decision",
+        headers=headers,
+        json={"decision": "approved", "rationale": "The protocol scope and proposed methodology are acceptable for the next research stage."},
+    )
+    assert decision.status_code == 200
+    assert decision.json()["status"] == "approved"
+    assert client.get(f"/api/v1/projects/{project_id}/research-plans/{plan['id']}", headers=headers).json()["status"] == "approved"
+
+    revised = client.post(f"/api/v1/projects/{project_id}/research-plans/{plan['id']}/revisions", headers=headers, json=revision_payload)
+    assert revised.status_code == 201, revised.text
+    assert revised.json()["version"] == 2
+    assert revised.json()["status"] == "draft"
+    assert revised.json()["content_sha256"] != plan["content_sha256"]
+
+
+
+def test_only_project_owner_can_approve_research_milestones(monkeypatch, tmp_path):
+    monkeypatch.setattr(store.settings, "database_url", f"sqlite:///{tmp_path}/approval-owner.db")
+    store.init_db()
+    owner_headers = register_and_login()
+    project = client.post("/api/v1/projects", headers=owner_headers, json={"name": "Owner approval"})
+    project_id = project.json()["id"]
+
+    editor_email = f"editor-{uuid4().hex[:10]}@example.com"
+    editor_password = "Strong-editor-password-2026!"
+    registered = client.post("/api/v1/auth/register", json={"email": editor_email, "password": editor_password})
+    assert registered.status_code == 201
+    editor_login = client.post("/api/v1/auth/login", json={"email": editor_email, "password": editor_password})
+    editor_headers = {"Authorization": f"Bearer {editor_login.json()['access_token']}"}
+    added = client.post(
+        f"/api/v1/projects/{project_id}/members",
+        headers=owner_headers,
+        json={"email": editor_email, "role": "editor"},
+    )
+    assert added.status_code == 201
+
+    payload = {
+        "title": "Protocol",
+        "research_question": "How do autonomous agents perform on software engineering benchmarks?",
+        "objectives": ["Compare approaches"],
+        "methodology": "Review primary studies and compare their documented benchmark methodology.",
+    }
+    plan = client.post(f"/api/v1/projects/{project_id}/research-plans", headers=owner_headers, json=payload).json()
+    approval = client.post(
+        f"/api/v1/projects/{project_id}/approvals",
+        headers=owner_headers,
+        json={
+            "milestone": "protocol",
+            "artifact_type": "research_plan",
+            "artifact_id": plan["id"],
+            "artifact_version": 1,
+            "artifact_sha256": plan["content_sha256"],
+            "summary": "Owner approval required before evidence collection begins.",
+        },
+    ).json()
+
+    denied = client.post(
+        f"/api/v1/projects/{project_id}/approvals/{approval['id']}/decision",
+        headers=editor_headers,
+        json={"decision": "approved", "rationale": "Attempted editor approval."},
+    )
+    assert denied.status_code == 403

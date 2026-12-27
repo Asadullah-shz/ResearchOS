@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import json
 from pathlib import Path
 from uuid import uuid4
 import fitz
@@ -7,20 +8,23 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse
 from app.config import settings
 from app.auth import AuthenticationError, create_access_token, decode_access_token, hash_password, verify_password
-from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse, LiteratureReviewRequest, LiteratureReviewResponse, DatasetResponse, DatasetAnalysisRequest, DatasetAnalysisResponse, ManuscriptCreate, ManuscriptUpdate, ManuscriptResponse, ManuscriptExportRequest
+from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse, LiteratureReviewRequest, LiteratureReviewResponse, DatasetResponse, DatasetAnalysisRequest, DatasetAnalysisResponse, ManuscriptCreate, ManuscriptUpdate, ManuscriptResponse, ManuscriptExportRequest, ResearchPlanCreate, ResearchPlanResponse, ApprovalRequestCreate, ApprovalDecision, ApprovalResponse
 from app.auth_rate_limit import AuthRateLimitExceeded, AuthRateLimitUnavailable, enforce_auth_rate_limit
 from app import store
 from app.academic_search import ProviderError, search_papers
 from app.llm_analysis import analyze_with_llm, ProviderDisabled, ProviderFailure
 from app.literature_workflow import run_literature_review
-from app.dataset_ingestion import DatasetValidationError, infer_csv_schema
+from app.dataset_ingestion import DatasetValidationError, infer_csv_schema, infer_parquet_schema
 from app.dataset_analysis import analyze_dataset_file
 from app.manuscript_export import export_manuscript
+from app.workflow_api import router as workflow_router
 import hashlib
 
 app = FastAPI(title=settings.app_name, version="0.3.0", description="ResearchOS research workspace API")
 
 app.on_event("startup")(store.init_db)
+
+app.include_router(workflow_router)
 
 
 @app.middleware("http")
@@ -162,6 +166,119 @@ def list_dataset_analyses(project_id: str, dataset_id: str):
     return store.list_dataset_analyses(project_id, dataset_id)
 
 
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/research-plans", response_model=ResearchPlanResponse, status_code=201)
+def create_research_plan(project_id: str, request: Request, data: ResearchPlanCreate):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    content = data.model_dump()
+    canonical = json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    plan = store.create_research_plan(project_id, request.state.user_id, content, digest)
+    return {
+        "id": plan["plan_id"], "project_id": project_id, "version": plan["version"],
+        "status": plan["status"], "content": plan["content"],
+        "content_sha256": plan["content_sha256"], "created_by": plan["created_by"],
+        "created_at": plan["created_at"],
+    }
+
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/research-plans/{{plan_id}}/revisions", response_model=ResearchPlanResponse, status_code=201)
+def revise_research_plan(project_id: str, plan_id: str, request: Request, data: ResearchPlanCreate):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    previous = store.get_research_plan(project_id, plan_id)
+    if not previous:
+        raise HTTPException(404, "Research plan not found")
+    if previous["status"] == "awaiting_approval":
+        raise HTTPException(409, "Resolve the pending milestone approval before creating a new revision")
+    content = data.model_dump()
+    canonical = json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    plan = store.create_research_plan(project_id, request.state.user_id, content, digest, plan_id=plan_id)
+    return {
+        "id": plan["plan_id"], "project_id": project_id, "version": plan["version"],
+        "status": plan["status"], "content": plan["content"],
+        "content_sha256": plan["content_sha256"], "created_by": plan["created_by"],
+        "created_at": plan["created_at"],
+    }
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/research-plans", response_model=list[ResearchPlanResponse])
+def list_research_plans(project_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    return [{
+        "id": plan["plan_id"], "project_id": project_id, "version": plan["version"],
+        "status": plan["status"], "content": plan["content"],
+        "content_sha256": plan["content_sha256"], "created_by": plan["created_by"],
+        "created_at": plan["created_at"],
+    } for plan in store.list_research_plans(project_id)]
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/research-plans/{{plan_id}}", response_model=ResearchPlanResponse)
+def get_research_plan(project_id: str, plan_id: str, version: int | None = Query(default=None, ge=1)):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    plan = store.get_research_plan(project_id, plan_id, version)
+    if not plan:
+        raise HTTPException(404, "Research plan not found")
+    return {
+        "id": plan["plan_id"], "project_id": project_id, "version": plan["version"],
+        "status": plan["status"], "content": plan["content"],
+        "content_sha256": plan["content_sha256"], "created_by": plan["created_by"],
+        "created_at": plan["created_at"],
+    }
+
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/approvals", response_model=ApprovalResponse, status_code=201)
+def request_milestone_approval(project_id: str, request: Request, data: ApprovalRequestCreate):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    if data.artifact_type != "research_plan":
+        raise HTTPException(422, "This release supports approval requests for research plans; other artifact gates are introduced with their workflow milestones")
+    plan = store.get_research_plan(project_id, data.artifact_id, data.artifact_version)
+    if not plan:
+        raise HTTPException(404, "Research plan version not found")
+    if plan["content_sha256"] != data.artifact_sha256:
+        raise HTTPException(409, "Research plan hash does not match the selected immutable version")
+    if plan["status"] == "approved":
+        raise HTTPException(409, "This research plan version is already approved")
+    existing_pending = [
+        item for item in store.list_approval_requests(project_id)
+        if item["status"] == "pending"
+        and item["artifact_type"] == data.artifact_type
+        and item["artifact_id"] == data.artifact_id
+        and item["artifact_version"] == data.artifact_version
+    ]
+    if existing_pending:
+        raise HTTPException(409, "A pending approval already exists for this exact research plan version")
+    saved = store.create_approval_request(project_id, request.state.user_id, data.model_dump())
+    store.set_research_plan_status(project_id, data.artifact_id, data.artifact_version, "awaiting_approval")
+    return saved
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/approvals", response_model=list[ApprovalResponse])
+def list_milestone_approvals(project_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    return store.list_approval_requests(project_id)
+
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/approvals/{{approval_id}}/decision", response_model=ApprovalResponse)
+def decide_milestone_approval(project_id: str, approval_id: str, request: Request, data: ApprovalDecision):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    if store.get_membership(project_id, request.state.user_id) != "owner":
+        raise HTTPException(403, "Only the project owner can approve research milestones")
+    try:
+        result = store.decide_approval_request(project_id, approval_id, request.state.user_id, data.decision, data.rationale)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    if not result:
+        raise HTTPException(404, "Approval request not found")
+    return result
+
+
 @app.post(f"{settings.api_prefix}/projects/{{project_id}}/manuscripts", response_model=ManuscriptResponse, status_code=201)
 def create_manuscript(project_id: str, data: ManuscriptCreate):
     if not store.get_project(project_id):
@@ -270,15 +387,22 @@ def export_manuscript_file(project_id: str, manuscript_id: str, data: Manuscript
 async def upload_dataset(project_id: str, file: UploadFile = File(...)):
     if not store.get_project(project_id):
         raise HTTPException(404, "Project not found")
-    if not file.filename or not file.filename.lower().endswith(".csv"):
-        raise HTTPException(415, "Only CSV dataset uploads are accepted")
-    if file.content_type not in {"text/csv", "application/csv", "application/vnd.ms-excel", "application/octet-stream"}:
-        raise HTTPException(415, "Unsupported CSV content type")
+    if not file.filename:
+        raise HTTPException(415, "A CSV or Parquet filename is required")
+    extension = Path(file.filename).suffix.lower()
+    if extension not in {".csv", ".parquet"}:
+        raise HTTPException(415, "Only CSV and Parquet dataset uploads are accepted")
+    allowed_types = {
+        ".csv": {"text/csv", "application/csv", "application/vnd.ms-excel", "application/octet-stream"},
+        ".parquet": {"application/vnd.apache.parquet", "application/octet-stream", "binary/octet-stream"},
+    }
+    if file.content_type not in allowed_types[extension]:
+        raise HTTPException(415, "Unsupported dataset content type")
     content = await file.read(settings.max_upload_bytes + 1)
     if len(content) > settings.max_upload_bytes:
         raise HTTPException(413, "Dataset exceeds configured upload limit")
     try:
-        column_schema = infer_csv_schema(content)
+        column_schema = infer_parquet_schema(content) if extension == ".parquet" else infer_csv_schema(content)
     except DatasetValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -287,7 +411,7 @@ async def upload_dataset(project_id: str, file: UploadFile = File(...)):
     digest = hashlib.sha256(content).hexdigest()
     storage = Path(settings.storage_dir) / project_id / "datasets"
     storage.mkdir(parents=True, exist_ok=True)
-    file_path = storage / f"{dataset_id}.csv"
+    file_path = storage / f"{dataset_id}{extension}"
     file_path.write_bytes(content)
     try:
         dataset = store.create_dataset(project_id, {
