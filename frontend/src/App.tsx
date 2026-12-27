@@ -7,6 +7,8 @@ type SavedPaper = { id: string; title: string; authors: string[]; year?: number;
 type Dataset = { id: string; filename: string; row_count: number; column_count: number; column_schema: { columns: { name: string; inferred_type: string; missing_count: number }[] } };
 type Manuscript = { id: string; title: string; version: number; sections: { heading: string; body: string; order: number; citations: string[] }[] };
 type EvidenceChunk = { id: string; filename: string; page_number: number; content: string; relevance_score: number };
+type ResearchPlan = { id: string; project_id: string; version: number; status: "draft" | "awaiting_approval" | "approved" | "changes_requested"; content: { title: string; research_question: string; objectives: string[]; hypotheses: string[]; methodology: string; inclusion_criteria: string[]; exclusion_criteria: string[]; planned_outputs: string[]; assumptions: string[] }; content_sha256: string; created_at: string };
+type Approval = { id: string; milestone: string; artifact_id: string; artifact_version: number; status: string; summary: string; rationale: string; created_at: string };
 
 async function api<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
@@ -56,6 +58,12 @@ export default function App() {
   const [manuscriptTitle, setManuscriptTitle] = useState("Untitled research manuscript");
   const [heading, setHeading] = useState("Introduction");
   const [body, setBody] = useState("");
+  const [researchPlan, setResearchPlan] = useState<ResearchPlan | null>(null);
+  const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [planTitle, setPlanTitle] = useState("Research protocol");
+  const [planObjectives, setPlanObjectives] = useState("Identify the main research approaches\nCompare reported evaluation results\nIdentify limitations and research gaps");
+  const [planHypotheses, setPlanHypotheses] = useState("");
+  const [planMethodology, setPlanMethodology] = useState("Conduct a structured literature review using documented search queries and screening criteria. Extract methods, datasets, evaluation metrics and limitations. Synthesize only claims supported by inspected source passages.");
   const selectedProject = useMemo(() => projects.find((item) => item.id === projectId), [projects, projectId]);
 
   async function loadProjects(currentToken: string) {
@@ -80,6 +88,12 @@ export default function App() {
     let active = true;
     api<SavedPaper[]>("/projects/" + projectId + "/papers", token)
       .then((items) => { if (active) setSavedPapers(items); })
+      .catch((reason: Error) => { if (active) setError(reason.message); });
+    api<ResearchPlan[]>("/projects/" + projectId + "/research-plans", token)
+      .then((items) => { if (active) setResearchPlan(items[0] || null); })
+      .catch((reason: Error) => { if (active) setError(reason.message); });
+    api<Approval[]>("/projects/" + projectId + "/approvals", token)
+      .then((items) => { if (active) setApprovals(items); })
       .catch((reason: Error) => { if (active) setError(reason.message); });
     api<Manuscript[]>("/projects/" + projectId + "/manuscripts", token)
       .then((items) => {
@@ -131,6 +145,59 @@ export default function App() {
       await loadProjects(token); setProjectId(project.id); setProjectName(""); setQuestion("");
       setNotice("Research project created.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not create project"); }
+    finally { setBusy(false); }
+  }
+
+  async function createResearchPlan(event: FormEvent) {
+    event.preventDefault(); if (!projectId) return; setBusy(true); setError("");
+    try {
+      const payload = {
+        title: planTitle,
+        research_question: selectedProject?.research_question || question || "Define the research question in the project overview.",
+        objectives: planObjectives.split("\\n").map((item) => item.trim()).filter(Boolean),
+        hypotheses: planHypotheses.split("\\n").map((item) => item.trim()).filter(Boolean),
+        methodology: planMethodology,
+        inclusion_criteria: ["Relevant to the stated research question", "Provides identifiable methods or evidence"],
+        exclusion_criteria: ["Duplicate records", "Insufficient bibliographic or methodological information"],
+        planned_outputs: ["Screened evidence matrix", "Reproducible analysis report", "Academic manuscript"],
+        assumptions: ["All extracted statements remain provisional until checked against original sources."],
+      };
+      const result = await api<ResearchPlan>("/projects/" + projectId + "/research-plans", token, { method: "POST", body: JSON.stringify(payload) });
+      setResearchPlan(result); setNotice("Research protocol saved as version " + result.version + ". Request owner approval before proceeding.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save research protocol"); }
+    finally { setBusy(false); }
+  }
+
+  async function requestProtocolApproval() {
+    if (!researchPlan) return; setBusy(true); setError("");
+    try {
+      const result = await api<Approval>("/projects/" + projectId + "/approvals", token, {
+        method: "POST",
+        body: JSON.stringify({
+          milestone: "protocol", artifact_type: "research_plan", artifact_id: researchPlan.id,
+          artifact_version: researchPlan.version, artifact_sha256: researchPlan.content_sha256,
+          summary: "Review and approve the research question, objectives, hypotheses, inclusion criteria and methodology before evidence collection.",
+        }),
+      });
+      setApprovals((items) => [result, ...items]);
+      setResearchPlan((plan) => plan ? { ...plan, status: "awaiting_approval" } : plan);
+      setNotice("Protocol approval requested. Only the project owner can approve this milestone.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not request approval"); }
+    finally { setBusy(false); }
+  }
+
+  async function decideProtocolApproval(approvalId: string, decision: "approved" | "changes_requested" | "rejected") {
+    setBusy(true); setError("");
+    try {
+      const result = await api<Approval>("/projects/" + projectId + "/approvals/" + approvalId + "/decision", token, {
+        method: "POST", body: JSON.stringify({ decision, rationale: decision === "approved" ? "Research protocol reviewed and approved by the project owner." : "Research protocol requires researcher revision before proceeding." }),
+      });
+      setApprovals((items) => items.map((item) => item.id === approvalId ? result : item));
+      if (researchPlan && result.artifact_id === researchPlan.id) {
+        setResearchPlan({ ...researchPlan, status: decision === "approved" ? "approved" : decision === "changes_requested" ? "changes_requested" : "draft" });
+      }
+      setNotice("Milestone decision recorded: " + decision.replace("_", " ") + ".");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not record approval decision"); }
     finally { setBusy(false); }
   }
 
@@ -304,7 +371,7 @@ export default function App() {
     </main>
   );
 
-  const tabs = ["Overview", "Literature", "Documents", "Datasets", "Manuscripts"];
+  const tabs = ["Overview", "Planning", "Literature", "Documents", "Datasets", "Manuscripts"];
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -335,6 +402,50 @@ export default function App() {
           <section className="metric-card"><span>API status</span><strong className="healthy">Connected</strong><small>Authenticated session</small></section>
         </div>}
 
+        {tab === "Planning" && projectId && <div className="two-column">
+          <section className="panel">
+            <p className="eyebrow">MILESTONE G1 · RESEARCH PROTOCOL</p>
+            <h2>Research planning</h2>
+            <p className="muted">Define the protocol before systematic evidence collection. Saving a protocol does not approve it.</p>
+            <form className="stack-form" onSubmit={createResearchPlan}>
+              <label>Protocol title<input value={planTitle} onChange={(event) => setPlanTitle(event.target.value)} required /></label>
+              <label>Objectives (one per line)<textarea rows={4} value={planObjectives} onChange={(event) => setPlanObjectives(event.target.value)} required /></label>
+              <label>Hypotheses (one per line)<textarea rows={3} value={planHypotheses} onChange={(event) => setPlanHypotheses(event.target.value)} /></label>
+              <label>Proposed methodology<textarea rows={7} value={planMethodology} onChange={(event) => setPlanMethodology(event.target.value)} required /></label>
+              <button className="primary" disabled={busy || !planObjectives.trim()}>Save protocol draft</button>
+            </form>
+          </section>
+          <section className="panel">
+            <h2>Protocol review and approvals</h2>
+            {researchPlan ? <>
+              <div className="result-card">
+                <div className="result-meta"><span>Version {researchPlan.version}</span><span>{researchPlan.status.replace("_", " ")}</span></div>
+                <h3>{researchPlan.content.title}</h3>
+                <p>{researchPlan.content.research_question}</p>
+                <strong>Objectives</strong>
+                <ul>{researchPlan.content.objectives.map((item, index) => <li key={index}>{item}</li>)}</ul>
+                <strong>Methodology</strong><p className="muted">{researchPlan.content.methodology}</p>
+                <p className="tiny muted">SHA-256: {researchPlan.content_sha256}</p>
+                {researchPlan.status === "draft" || researchPlan.status === "changes_requested" ?
+                  <button className="primary" onClick={requestProtocolApproval} disabled={busy}>Request protocol approval</button> :
+                  <p className="tiny muted">This version is awaiting or has received its milestone decision.</p>}
+              </div>
+            </> : <div className="empty-state compact"><p>No research protocol saved for this project yet.</p></div>}
+            <h3>Approval history</h3>
+            {approvals.length ? approvals.map((approval) => <article className="result-card" key={approval.id}>
+              <div className="result-meta"><span>{approval.milestone} · v{approval.artifact_version}</span><span>{approval.status}</span></div>
+              <p>{approval.summary}</p>
+              {approval.status === "pending" && <div className="export-buttons">
+                <button className="primary" disabled={busy} onClick={() => decideProtocolApproval(approval.id, "approved")}>Approve</button>
+                <button className="secondary" disabled={busy} onClick={() => decideProtocolApproval(approval.id, "changes_requested")}>Request changes</button>
+                <button className="secondary" disabled={busy} onClick={() => decideProtocolApproval(approval.id, "rejected")}>Reject</button>
+              </div>}
+              {approval.rationale && <p className="tiny muted">{approval.rationale}</p>}
+            </article>) : <p className="tiny muted">No milestone approvals requested yet.</p>}
+            <div className="info-note">Approval decisions are restricted to the project owner. The approval records the exact protocol version and SHA-256 digest; revisions cannot reuse an earlier approval.</div>
+          </section>
+        </div>}
+
         {tab === "Literature" && projectId && <div className="two-column">
           <section className="panel"><h2>Literature discovery</h2><p className="muted">LangGraph retrieval, DOI/title deduplication, and lexical screening.</p>
             <form className="stack-form" onSubmit={runReview}><label>Research query<input value={reviewQuery} onChange={(event) => setReviewQuery(event.target.value)} minLength={3} placeholder="e.g. graph neural networks in drug discovery" required /></label><button className="primary" disabled={busy}>Discover literature</button></form>
@@ -357,7 +468,7 @@ export default function App() {
         </div>}
 
         {tab === "Datasets" && projectId && <div className="two-column">
-          <section className="panel"><p className="eyebrow">EXPERIMENTAL RESEARCH</p><h2>Register a CSV dataset</h2><p className="muted">Validate structure and infer column types from a UTF-8 CSV.</p><form className="stack-form" onSubmit={uploadCsv}><label>CSV file<input type="file" accept=".csv,text/csv" onChange={(event) => setCsv(event.target.files?.[0] || null)} required /></label><button className="primary" disabled={busy || !csv}>Upload dataset</button></form>
+          <section className="panel"><p className="eyebrow">EXPERIMENTAL RESEARCH</p><h2>Register a dataset</h2><p className="muted">Validate CSV or Parquet structure and infer column types from the source data.</p><form className="stack-form" onSubmit={uploadCsv}><label>CSV or Parquet file<input type="file" accept=".csv,.parquet,text/csv,application/vnd.apache.parquet" onChange={(event) => setCsv(event.target.files?.[0] || null)} required /></label><button className="primary" disabled={busy || !csv}>Upload dataset</button></form>
             {dataset && <div className="dataset-summary"><h3>{dataset.filename}</h3><p className="muted">{dataset.row_count.toLocaleString()} rows · {dataset.column_count} columns</p><button className="secondary" onClick={analyzeCsv} disabled={busy}>Run descriptive EDA</button><ul>{dataset.column_schema.columns.map((column) => <li key={column.name}><strong>{column.name}</strong><span>{column.inferred_type} · {column.missing_count} missing</span></li>)}</ul></div>}
           </section>
           <section className="panel"><h2>Exploratory analysis</h2>{eda ? <><p className="muted">Rows analyzed: {String(eda.rows_analyzed)}</p><h3>Numeric summaries</h3>{(eda.numeric_summary as Array<Record<string, unknown>> || []).map((item) => <div className="stat-row" key={String(item.column)}><strong>{String(item.column)}</strong><span>Mean {String(item.mean)} · Median {String(item.median)} · Range {String(item.minimum)}–{String(item.maximum)}</span></div>)}<h3>Categorical summaries</h3>{(eda.categorical_summary as Array<Record<string, unknown>> || []).map((item) => <div className="stat-row" key={String(item.column)}><strong>{String(item.column)}</strong><span>{String(item.distinct_count)} distinct values</span></div>)}<div className="info-note">Descriptive statistics do not establish causality.</div></> : <div className="empty-state compact"><p>Upload a dataset and run EDA to view summaries.</p></div>}</section>

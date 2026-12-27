@@ -98,6 +98,10 @@ def init_db() -> None:
         CREATE TABLE IF NOT EXISTS manuscripts (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, title TEXT NOT NULL, current_version INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS manuscript_revisions (id TEXT PRIMARY KEY, manuscript_id TEXT NOT NULL REFERENCES manuscripts(id) ON DELETE CASCADE, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, version INTEGER NOT NULL, content_json TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(manuscript_id, version));
         CREATE INDEX IF NOT EXISTS idx_manuscripts_project ON manuscripts(project_id, updated_at);
+        CREATE TABLE IF NOT EXISTS research_plans (plan_id TEXT NOT NULL, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, version INTEGER NOT NULL, status TEXT NOT NULL CHECK(status IN ('draft','awaiting_approval','approved','changes_requested')), content_json TEXT NOT NULL, content_sha256 TEXT NOT NULL, created_by TEXT NOT NULL REFERENCES users(id), created_at TEXT NOT NULL, PRIMARY KEY(plan_id,version));
+        CREATE INDEX IF NOT EXISTS idx_research_plans_project ON research_plans(project_id, created_at);
+        CREATE TABLE IF NOT EXISTS approval_requests (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, milestone TEXT NOT NULL, artifact_type TEXT NOT NULL, artifact_id TEXT NOT NULL, artifact_version INTEGER NOT NULL, artifact_sha256 TEXT NOT NULL, summary TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','approved','changes_requested','rejected','stale')), requested_by TEXT NOT NULL REFERENCES users(id), decided_by TEXT REFERENCES users(id), rationale TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, decided_at TEXT);
+        CREATE INDEX IF NOT EXISTS idx_approvals_project ON approval_requests(project_id, created_at);
         """)
         if isinstance(db, sqlite3.Connection):
             project_columns = {row["name"] for row in db.execute("PRAGMA table_info(projects)")}
@@ -484,3 +488,89 @@ def update_manuscript(project_id: str, manuscript_id: str, title: str, sections:
             (str(uuid4()), manuscript_id, project_id, next_version, json.dumps({"title": title, "sections": sections}), stamp),
         )
     return get_manuscript(project_id, manuscript_id)
+
+
+def create_research_plan(project_id: str, user_id: str, content: dict, content_sha256: str, plan_id: str | None = None) -> dict:
+    ident, stamp = plan_id or str(uuid4()), now()
+    with _lock, connect() as db:
+        row = db.execute("SELECT MAX(version) AS version FROM research_plans WHERE project_id=? AND plan_id=?", (project_id, ident)).fetchone()
+        version = (row["version"] or 0) + 1
+        db.execute(
+            "INSERT INTO research_plans (plan_id,project_id,version,status,content_json,content_sha256,created_by,created_at) VALUES (?,?,?,?,?,?,?,?)",
+            (ident, project_id, version, "draft", json.dumps(content), content_sha256, user_id, stamp),
+        )
+    return get_research_plan(project_id, ident, version)
+
+
+def get_research_plan(project_id: str, plan_id: str, version: int | None = None) -> dict | None:
+    with connect() as db:
+        if version is None:
+            row = db.execute("SELECT * FROM research_plans WHERE project_id=? AND plan_id=? ORDER BY version DESC LIMIT 1", (project_id, plan_id)).fetchone()
+        else:
+            row = db.execute("SELECT * FROM research_plans WHERE project_id=? AND plan_id=? AND version=?", (project_id, plan_id, version)).fetchone()
+        if not row:
+            return None
+        item = dict(row)
+        item["content"] = json.loads(item.pop("content_json"))
+        return item
+
+
+def list_research_plans(project_id: str) -> list[dict]:
+    with connect() as db:
+        rows = db.execute("SELECT p.* FROM research_plans p JOIN (SELECT plan_id, MAX(version) version FROM research_plans WHERE project_id=? GROUP BY plan_id) latest ON latest.plan_id=p.plan_id AND latest.version=p.version WHERE p.project_id=? ORDER BY p.created_at DESC", (project_id, project_id))
+        output = []
+        for row in rows:
+            item = dict(row)
+            item["content"] = json.loads(item.pop("content_json"))
+            output.append(item)
+        return output
+
+
+def set_research_plan_status(project_id: str, plan_id: str, version: int, status: str) -> dict | None:
+    with _lock, connect() as db:
+        db.execute("UPDATE research_plans SET status=? WHERE project_id=? AND plan_id=? AND version=?", (status, project_id, plan_id, version))
+    return get_research_plan(project_id, plan_id, version)
+
+
+def create_approval_request(project_id: str, user_id: str, data: dict) -> dict:
+    ident, stamp = str(uuid4()), now()
+    with _lock, connect() as db:
+        db.execute(
+            "INSERT INTO approval_requests (id,project_id,milestone,artifact_type,artifact_id,artifact_version,artifact_sha256,summary,status,requested_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (ident, project_id, data["milestone"], data["artifact_type"], data["artifact_id"], data["artifact_version"], data["artifact_sha256"], data["summary"], "pending", user_id, stamp),
+        )
+    return get_approval_request(project_id, ident)
+
+
+def get_approval_request(project_id: str, approval_id: str) -> dict | None:
+    with connect() as db:
+        row = db.execute("SELECT * FROM approval_requests WHERE project_id=? AND id=?", (project_id, approval_id)).fetchone()
+        return dict(row) if row else None
+
+
+def list_approval_requests(project_id: str) -> list[dict]:
+    with connect() as db:
+        return [dict(row) for row in db.execute("SELECT * FROM approval_requests WHERE project_id=? ORDER BY created_at DESC", (project_id,))]
+
+
+def decide_approval_request(project_id: str, approval_id: str, user_id: str, decision: str, rationale: str) -> dict | None:
+    stamp = now()
+    with _lock, connect() as db:
+        row = db.execute("SELECT * FROM approval_requests WHERE project_id=? AND id=?", (project_id, approval_id)).fetchone()
+        if not row:
+            return None
+        if row["status"] != "pending":
+            raise ValueError("Approval request is no longer pending")
+        if row["artifact_type"] == "research_plan":
+            artifact = get_research_plan(project_id, row["artifact_id"], row["artifact_version"])
+            if not artifact or artifact["content_sha256"] != row["artifact_sha256"]:
+                db.execute("UPDATE approval_requests SET status='stale',decided_by=?,rationale=?,decided_at=? WHERE id=? AND project_id=?", (user_id, "Artifact version or content hash changed; approval cannot be applied.", stamp, approval_id, project_id))
+                return get_approval_request(project_id, approval_id)
+        db.execute(
+            "UPDATE approval_requests SET status=?,decided_by=?,rationale=?,decided_at=? WHERE id=? AND project_id=? AND status='pending'",
+            (decision, user_id, rationale, stamp, approval_id, project_id),
+        )
+        if row["artifact_type"] == "research_plan":
+            plan_status = "approved" if decision == "approved" else "changes_requested" if decision == "changes_requested" else "draft"
+            db.execute("UPDATE research_plans SET status=? WHERE project_id=? AND plan_id=? AND version=?", (plan_status, project_id, row["artifact_id"], row["artifact_version"]))
+    return get_approval_request(project_id, approval_id)

@@ -10,11 +10,12 @@ An evidence-grounded AI research workspace. ResearchOS aims to help researchers 
 - Email/password registration and login with bounded PBKDF2 verification, signed JWTs, and project membership roles.
 - Shared Redis-backed fixed-window rate limiting for login and registration; Redis failures fail closed.
 - LangGraph literature-discovery workflow: retrieve Crossref/OpenAlex records, deduplicate by DOI/title, rank by transparent lexical overlap, and persist researcher-screening candidates.
-- CSV dataset ingestion with bounded upload size, UTF-8 validation, row/column limits, duplicate-header and malformed-row checks, SHA-256 deduplication, conservative column type inference, and project-scoped metadata.
+- CSV and Parquet dataset ingestion with bounded upload size, format-aware validation, row/column limits, duplicate-column checks, SHA-256 deduplication, conservative type inference, and project-scoped metadata.
 - Deterministic exploratory data analysis with persisted numeric descriptive statistics, categorical frequency summaries, row bounds, and explicit scientific-interpretation warnings.
+- Versioned research protocols with immutable content hashes, owner-only milestone approvals, revision history, duplicate-pending-approval protection, and approval decisions bound to the exact protocol version.
 - Revisioned manuscript workspace with optimistic concurrency, project-paper citation ID validation, and DOCX, LaTeX, and PDF export.
 - SQLite local/test persistence and a PostgreSQL runtime adapter; Alembic migrations define the production schema, Docker Compose provisions PostgreSQL and Redis, and CI exercises migration plus PostgreSQL CRUD.
-- React/TypeScript workspace with sign-in, project management, literature discovery, paper search/import, PDF upload, evidence-to-claim linking, CSV upload/EDA, and manuscript editing/export.
+- React/TypeScript workspace with sign-in, project management, protocol planning and milestone approvals, literature discovery, paper search/import, PDF upload, evidence-to-claim linking, CSV/Parquet upload and EDA, and manuscript editing/export.
 - SQLite persistence for research projects, paper metadata, and project notes.
 - Project create/list/get foundation.
 - Paper metadata create/list with DOI uniqueness per project.
@@ -89,9 +90,15 @@ The Vite app defaults to `http://localhost:5173` and uses `VITE_API_URL` to loca
 - `POST /api/v1/projects/{project_id}/notes`
 - `GET /api/v1/projects/{project_id}/notes`
 - `POST /api/v1/projects/{project_id}/literature/reviews` — run and persist LangGraph literature discovery
+- `POST /api/v1/projects/{project_id}/research-plans` — create a versioned research protocol draft
+- `GET /api/v1/projects/{project_id}/research-plans` and `GET /api/v1/projects/{project_id}/research-plans/{plan_id}` — list and retrieve protocol versions
+- `POST /api/v1/projects/{project_id}/research-plans/{plan_id}/revisions` — create a new immutable protocol version (blocked while the current version awaits approval)
+- `POST /api/v1/projects/{project_id}/approvals` — request milestone approval for an exact research-plan version and SHA-256 digest
+- `GET /api/v1/projects/{project_id}/approvals` — list milestone decisions
+- `POST /api/v1/projects/{project_id}/approvals/{approval_id}/decision` — project-owner approval, change request, or rejection
 - `GET /api/v1/projects/{project_id}/literature/reviews` — list literature workflows
 - `GET /api/v1/projects/{project_id}/literature/reviews/{workflow_id}` — retrieve a saved workflow
-- `POST /api/v1/projects/{project_id}/datasets/upload` — validate and register a CSV dataset
+- `POST /api/v1/projects/{project_id}/datasets/upload` — validate and register a CSV or Parquet dataset
 - `GET /api/v1/projects/{project_id}/datasets` — list dataset metadata and inferred schemas
 - `GET /api/v1/projects/{project_id}/datasets/{dataset_id}` — retrieve dataset metadata
 - `POST /api/v1/projects/{project_id}/datasets/{dataset_id}/analysis` — run descriptive EDA
@@ -124,6 +131,6 @@ The Vite app defaults to `http://localhost:5173` and uses `VITE_API_URL` to loca
 7. Extend manuscript editing with rich formatting, citation styles, source-to-claim support checks, and export validation.
 8. Frontend E2E/accessibility tests, workflow progress UI, backups, monitoring, and deployment.
 
-See [docs/PRD.md](docs/PRD.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+See [docs/PRD.md](docs/PRD.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/AUTONOMOUS_RESEARCH_ROADMAP.md](docs/AUTONOMOUS_RESEARCH_ROADMAP.md), and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ResearchOS must not fabricate sources, citations, research data, or results. AI drafts need source traceability, uncertainty labels, and researcher review.
