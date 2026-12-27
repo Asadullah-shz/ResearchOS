@@ -3,6 +3,7 @@
 Revision ID: 0005_dataset_lineage
 Revises: 0004_literature_screening
 """
+import sqlalchemy as sa
 from alembic import op
 
 revision = "0005_dataset_lineage"
@@ -12,22 +13,37 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.execute("ALTER TABLE datasets ADD COLUMN IF NOT EXISTS dataset_group_id TEXT")
-    op.execute("ALTER TABLE datasets ADD COLUMN IF NOT EXISTS version INTEGER")
-    op.execute("ALTER TABLE datasets ADD COLUMN IF NOT EXISTS parent_dataset_id TEXT REFERENCES datasets(id)")
-    op.execute("ALTER TABLE datasets ADD COLUMN IF NOT EXISTS source_url TEXT")
-    op.execute("ALTER TABLE datasets ADD COLUMN IF NOT EXISTS license TEXT")
-    op.execute("ALTER TABLE datasets ADD COLUMN IF NOT EXISTS provenance_json TEXT NOT NULL DEFAULT '{}'")
+    bind = op.get_bind()
+    existing = {column["name"] for column in sa.inspect(bind).get_columns("datasets")}
+    additions = [
+        sa.Column("dataset_group_id", sa.Text(), nullable=True),
+        sa.Column("version", sa.Integer(), nullable=True),
+        sa.Column("parent_dataset_id", sa.Text(), sa.ForeignKey("datasets.id"), nullable=True),
+        sa.Column("source_url", sa.Text(), nullable=True),
+        sa.Column("license", sa.Text(), nullable=True),
+        sa.Column("provenance_json", sa.Text(), nullable=False, server_default=sa.text("'{}'")),
+    ]
+    for column in additions:
+        if column.name not in existing:
+            op.add_column("datasets", column)
     op.execute("UPDATE datasets SET dataset_group_id=id WHERE dataset_group_id IS NULL")
     op.execute("UPDATE datasets SET version=1 WHERE version IS NULL")
-    op.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_datasets_group_version_unique ON datasets(project_id,dataset_group_id,version)")
+    indexes = {index["name"] for index in sa.inspect(bind).get_indexes("datasets")}
+    if "idx_datasets_group_version_unique" not in indexes:
+        op.create_index(
+            "idx_datasets_group_version_unique",
+            "datasets",
+            ["project_id", "dataset_group_id", "version"],
+            unique=True,
+        )
 
 
 def downgrade() -> None:
-    op.execute("DROP INDEX IF EXISTS idx_datasets_group_version_unique")
-    op.execute("ALTER TABLE datasets DROP COLUMN IF EXISTS provenance_json")
-    op.execute("ALTER TABLE datasets DROP COLUMN IF EXISTS license")
-    op.execute("ALTER TABLE datasets DROP COLUMN IF EXISTS source_url")
-    op.execute("ALTER TABLE datasets DROP COLUMN IF EXISTS parent_dataset_id")
-    op.execute("ALTER TABLE datasets DROP COLUMN IF EXISTS version")
-    op.execute("ALTER TABLE datasets DROP COLUMN IF EXISTS dataset_group_id")
+    bind = op.get_bind()
+    indexes = {index["name"] for index in sa.inspect(bind).get_indexes("datasets")}
+    if "idx_datasets_group_version_unique" in indexes:
+        op.drop_index("idx_datasets_group_version_unique", table_name="datasets")
+    existing = {column["name"] for column in sa.inspect(bind).get_columns("datasets")}
+    for name in ("provenance_json", "license", "source_url", "parent_dataset_id", "version", "dataset_group_id"):
+        if name in existing:
+            op.drop_column("datasets", name)
