@@ -99,3 +99,41 @@ Do not increase the percentage for scaffolding alone. Re-score only when accepta
 
 - Added structured result tables to manuscript sections and DOCX/LaTeX/PDF renderers; APA author-date bibliography labels now follow the selected citation style.
 - Evidence passage extraction now caps candidate count and includes a labelled general fallback for long passages when the pattern dictionary finds no match; candidate status remains unreviewed.
+
+
+## Fully autonomous P0–P8 execution update (2026-12-28)
+
+User-selected operating mode: **fully autonomous**. The researcher supplies a topic, question, dataset, or research materials. ResearchOS is expected to select the research direction, conduct the complete research lifecycle, iterate and validate findings, prepare the manuscript and submission package, and request researcher approval only for the final submission.
+
+### Implemented in this increment
+- Added `backend/app/autonomy_policy.py` with typed action classes, execution limits, and fail-closed authorization decisions.
+- Reversible research tasks and resource-bounded execution are allowed autonomously without intermediate approval.
+- Regulated/external actions require their own legal, ethics, privacy, licensing, or account authorization.
+- Final external submission requires explicit researcher approval.
+- Integrity blockers and budget overruns deny execution.
+- Added `backend/tests/test_autonomy_policy.py` covering these policy boundaries.
+- Updated the autonomous roadmap and project context to record the new operating mode.
+
+### Remaining P0–P8 implementation gaps — NOT COMPLETE
+- P0 orchestration: migrate existing literature-only worker to a durable, resumable end-to-end research graph with stage adapters, run budgets, retries, cancellation, and recovery.
+- P1 literature/novelty: full-text acquisition where licensed, semantic/hybrid retrieval, source-quality and retraction checks, novelty evidence and dual-review conflict handling.
+- P2 data: repository discovery, license-aware acquisition, dataset cards, versioning and domain-specific validation.
+- P3 methodology: discipline-specific study design, hypothesis generation, protocol selection and power/sample-size planning.
+- P4 experiments: isolated execution, code generation/review, broader methods, experiment search/iteration and resource telemetry.
+- P5 validation: independent statistical review, robustness/sensitivity, multiple-testing controls, uncertainty, reproducibility and failure reporting.
+- P6 scientific review: typed claim-evidence graph, contradiction/unsupported-claim detection, source-grounded synthesis and independent review agents.
+- P7 publication: venue-specific current requirements, reporting checklists, citation/figure/table validation, declarations, rendered-artifact QA and final-only approval.
+- P8 operations: threat model, prompt-injection defenses, sandbox security, secrets, object storage, backups/restore, monitoring, load/recovery, accessibility and full browser E2E.
+- Frontend: expose autonomous run creation, live stage/progress, budgets, pause/cancel, blockers, audit trail, review findings and final submission approval.
+- Existing milestone approval endpoints and literature worker still enforce supervised behavior. They have not yet been converted to the fully autonomous path.
+
+### Verification
+- The new policy tests were added but have not been executed in this GitHub connector session.
+- GitHub Actions on the updated `Development` branch must pass backend tests, Ruff, frontend build, container builds, Compose validation and integration tests before this increment is considered verified.
+- Do not mark P0–P8 complete or claim ResearchOS can already autonomously produce submission-ready papers. This commit establishes the selected policy and acceptance direction; the actual end-to-end engine remains implementation work.
+
+### Working rules
+- Continue directly on `Development`; do not create branches or modify `main`.
+- Keep final external submission researcher-controlled.
+- Never bypass external ethics/legal/privacy/licensing authorization.
+- Never fabricate novelty, evidence, data, experiments, results or citations.
