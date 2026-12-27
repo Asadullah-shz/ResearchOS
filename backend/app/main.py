@@ -214,6 +214,14 @@ def create_experiment(project_id: str, request: Request, data: ExperimentCreate)
     if not dataset:
         raise HTTPException(404, "Dataset not found")
     available = {column["name"] for column in dataset["schema"]["columns"]}
+    dataset_gate = any(
+        item["artifact_type"] == "dataset" and item["artifact_id"] == dataset["id"]
+        and item["artifact_version"] == dataset["version"] and item["artifact_sha256"] == dataset["sha256"]
+        and item["milestone"] == "dataset_methods" and item["status"] == "approved"
+        for item in store.list_approval_requests(project_id)
+    )
+    if not dataset_gate:
+        raise HTTPException(409, "The exact dataset version must be approved at the dataset_methods milestone before experiment planning")
     config = data.model_dump()
     config["dataset_sha256"] = dataset["sha256"]
     for name in ("outcome_column", "group_column", "first_column", "second_column", "target_column"):
@@ -232,6 +240,14 @@ def create_experiment(project_id: str, request: Request, data: ExperimentCreate)
             raise HTTPException(404, "Matching dataset split manifest not found")
         if split_record["result"].get("dataset_sha256") != dataset["sha256"]:
             raise HTTPException(409, "Split manifest belongs to a different dataset version")
+        split_gate = any(
+            item["artifact_type"] == "analysis" and item["artifact_id"] == split_record["id"]
+            and item["artifact_sha256"] == data.split_sha256 and item["milestone"] == "dataset_methods"
+            and item["status"] == "approved"
+            for item in store.list_approval_requests(project_id)
+        )
+        if not split_gate:
+            raise HTTPException(409, "The exact dataset split manifest must be approved at the dataset_methods milestone")
     canonical = json.dumps(config, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     experiment = store.create_experiment(project_id, request.state.user_id, dataset, config, digest)
