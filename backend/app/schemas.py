@@ -356,6 +356,8 @@ class DatasetSplitRequest(BaseModel):
 class ExperimentCreate(BaseModel):
     name: str = Field(min_length=3, max_length=250)
     dataset_id: str = Field(min_length=1, max_length=100)
+    research_plan_id: str = Field(min_length=1, max_length=100)
+    research_plan_version: int = Field(ge=1)
     experiment_type: Literal["independent_t_test", "paired_t_test", "mann_whitney_u", "pearson_correlation", "spearman_correlation", "chi_square", "classification_baseline", "regression_baseline"]
     outcome_column: str | None = Field(default=None, max_length=200)
     group_column: str | None = Field(default=None, max_length=200)
