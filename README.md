@@ -50,6 +50,16 @@ The following figures come from a recorded browser-driven end-to-end test using 
 | Alcohol vs. quality | 95% confidence interval | **[0.4126, 0.4580]** |
 | Alcohol vs. quality | Sample size (n) | **4,898** |
 
+### Results
+
+![Result](docs/assets/researchos-white-wine-results-live.svg)
+
+
+### Manuscript integrity report
+![Integrity Report](docs/assets/researchos-manuscript-integrity.svg)
+
+
+
 The Random Forest is a baseline, not a tuned or externally validated model. The correlation is an association and does not establish causation.
 
 ### End-to-end workflow evidence
