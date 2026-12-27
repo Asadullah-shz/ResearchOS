@@ -278,3 +278,49 @@ def test_only_project_owner_can_approve_research_milestones(monkeypatch, tmp_pat
         json={"decision": "approved", "rationale": "Attempted editor approval."},
     )
     assert denied.status_code == 403
+
+
+def test_json_jsonl_and_xlsx_dataset_upload_and_analysis(monkeypatch, tmp_path):
+    from io import BytesIO
+    from openpyxl import Workbook
+
+    monkeypatch.setattr(store.settings, "database_url", f"sqlite:///{tmp_path}/tabular-formats.db")
+    monkeypatch.setattr(store.settings, "storage_dir", str(tmp_path / "storage"))
+    store.init_db()
+    headers = register_and_login()
+    project = client.post("/api/v1/projects", headers=headers, json={"name": "Tabular formats"})
+    project_id = project.json()["id"]
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(["score", "system"])
+    sheet.append([1, "A"])
+    sheet.append([2, "A"])
+    sheet.append([3, "B"])
+    xlsx = BytesIO()
+    workbook.save(xlsx)
+    workbook.close()
+
+    fixtures = [
+        ("scores.json", b'[{"score":1,"system":"A"},{"score":2,"system":"A"},{"score":3,"system":"B"}]', "application/json", "json"),
+        ("scores.jsonl", b'{"score":1,"system":"A"}\n{"score":2,"system":"A"}\n{"score":3,"system":"B"}\n', "application/x-ndjson", "jsonl"),
+        ("scores.xlsx", xlsx.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"),
+    ]
+    for filename, content, content_type, source_format in fixtures:
+        uploaded = client.post(
+            f"/api/v1/projects/{project_id}/datasets/upload",
+            headers=headers,
+            files={"file": (filename, content, content_type)},
+        )
+        assert uploaded.status_code == 201, uploaded.text
+        dataset = uploaded.json()
+        assert dataset["row_count"] == 3
+        analysis = client.post(
+            f"/api/v1/projects/{project_id}/datasets/{dataset['id']}/analysis",
+            headers=headers,
+            json={"max_rows": 100},
+        )
+        assert analysis.status_code == 201, analysis.text
+        result = analysis.json()["result"]
+        assert result["source_format"] == source_format
+        assert result["numeric_summary"][0]["mean"] == 2.0
