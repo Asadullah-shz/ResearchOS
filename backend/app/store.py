@@ -162,7 +162,7 @@ def init_db() -> None:
             db.execute("ALTER TABLE datasets ADD COLUMN IF NOT EXISTS provenance_json TEXT NOT NULL DEFAULT '{}'")
             db.execute("UPDATE datasets SET dataset_group_id=id WHERE dataset_group_id IS NULL")
             db.execute("UPDATE datasets SET version=1 WHERE version IS NULL")
-        db.execute("CREATE INDEX IF NOT EXISTS idx_datasets_group_version ON datasets(project_id,dataset_group_id,version)")
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_datasets_group_version_unique ON datasets(project_id,dataset_group_id,version)")
         if isinstance(db, sqlite3.Connection):
             project_columns = {row["name"] for row in db.execute("PRAGMA table_info(projects)")}
             if "owner_user_id" not in project_columns:
