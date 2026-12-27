@@ -1026,4 +1026,5 @@ app = CORSMiddleware(
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],
+    expose_headers=["X-ResearchOS-Publication-Approval", "X-ResearchOS-Package-Status"],
 )
