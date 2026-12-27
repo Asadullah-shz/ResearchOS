@@ -82,6 +82,7 @@ def register(request: Request, data: RegisterRequest):
 _DUMMY_PASSWORD_HASH = hash_password("researchos-dummy-login-verification")
 
 
+@app.post(f"{settings.api_prefix}/auth/login", response_model=TokenResponse)
 def login(request: Request, data: LoginRequest):
     _enforce_auth_rate_limit(request, "login")
     user = store.get_user_by_email(data.email)
