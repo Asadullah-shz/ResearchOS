@@ -33,10 +33,14 @@ Open http://localhost:8000/docs or check http://localhost:8000/health.
 
 Copy the root `.env.example` to `.env` for configuration. Never commit secrets, private PDFs, or research datasets.
 
-## Run with Docker
+## Run with Docker or Podman
 
 ```bash
+# Docker
 docker compose up --build
+
+# Podman (requires a Compose provider, such as podman-compose)
+podman compose up --build
 ```
 
 API: http://localhost:8000
