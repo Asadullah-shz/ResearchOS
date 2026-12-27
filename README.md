@@ -9,9 +9,12 @@ An evidence-grounded AI research workspace. ResearchOS aims to help researchers 
 - FastAPI service with health endpoint and OpenAPI docs.
 - Email/password registration and login with bounded PBKDF2 verification, signed JWTs, and project membership roles.
 - Shared Redis-backed fixed-window rate limiting for login and registration; Redis failures fail closed.
-- LangGraph literature-discovery workflow: retrieve Crossref/OpenAlex records, deduplicate by DOI/title, rank by transparent lexical overlap, and persist researcher-screening candidates.
+- LangGraph literature-discovery workflow: retrieve Crossref/OpenAlex/arXiv/Europe PMC records, deduplicate by DOI/title, rank by transparent lexical overlap, and persist researcher-screening candidates.
 - CSV, Parquet, JSON, JSONL, and XLSX dataset ingestion with bounded upload size, format-aware validation, row/column limits, duplicate-column checks, SHA-256 deduplication, conservative type inference, project-scoped metadata, filename-based immutable version lineage, and optional source/license provenance.
 - Deterministic exploratory data analysis with persisted numeric descriptive statistics, categorical frequency summaries, row bounds, and explicit scientific-interpretation warnings.
+- Literature source assessment with metadata completeness and Crossref correction/retraction relationship checks; PDF passage-candidate extraction preserves exact chunk/page provenance for researcher review.
+- Dataset stewardship reports for missingness, duplicate rows, constant/high-cardinality columns, schema drift, deterministic random/group/temporal splits, target-feature leakage checks, and cross-partition duplicate-feature diagnostics.
+- Approval-gated CPU experiment engine with Welch/paired t-tests, Mann–Whitney U, Pearson/Spearman correlation, chi-square, and Random Forest classification/regression baselines. Each run records dataset/config hashes, seed, package versions, metrics and warnings.
 - Versioned research protocols with immutable content hashes, owner-only milestone approvals, revision history, duplicate-pending-approval protection, and approval decisions bound to the exact protocol version.
 - Durable research workflow queue with SQLite/PostgreSQL persistence, leased worker claims, append-only lifecycle events, immutable SHA-256 checkpoints, bounded retries with exponential backoff, cancellation, and owner-controlled literature-review approval. Start the separate worker with `python -m app.workflow_worker --poll-seconds 5` from `backend/`.
 - Persisted literature candidates with researcher-controlled include/exclude/uncertain screening, decision rationale and audit events; the literature milestone cannot be approved while any candidate remains unscreened or uncertain.
@@ -88,7 +91,7 @@ The Vite app defaults to `http://localhost:5173` and uses `VITE_API_URL` to loca
 - `GET /api/v1/projects/{project_id}`
 - `POST /api/v1/projects/{project_id}/papers`
 - `GET /api/v1/projects/{project_id}/papers`
-- `GET /api/v1/search/papers?q=research+topic&source=crossref&page=1&per_page=10` — provider can be `crossref` or `openalex`
+- `GET /api/v1/search/papers?q=research+topic&source=crossref&page=1&per_page=10` — provider can be `crossref`, `openalex`, `arxiv`, or `europe_pmc`
 - `POST /api/v1/projects/{project_id}/papers/import` — save normalized search result; duplicate DOI returns 409
 - `POST /api/v1/projects/{project_id}/notes`
 - `GET /api/v1/projects/{project_id}/notes`
@@ -112,6 +115,14 @@ The Vite app defaults to `http://localhost:5173` and uses `VITE_API_URL` to loca
 - `GET /api/v1/projects/{project_id}/datasets` — list dataset metadata and inferred schemas
 - `GET /api/v1/projects/{project_id}/datasets/{dataset_id}` — retrieve dataset metadata
 - `POST /api/v1/projects/{project_id}/datasets/{dataset_id}/analysis` — run descriptive EDA
+- `GET /api/v1/projects/{project_id}/datasets/{dataset_id}/data-card` and `/schema-drift` — inspect dataset provenance and compare adjacent versions
+- `POST /api/v1/projects/{project_id}/datasets/{dataset_id}/validation` — save integrity and leakage diagnostics
+- `POST /api/v1/projects/{project_id}/datasets/{dataset_id}/splits` — create deterministic random, group-aware, or temporal split manifests
+- `POST /api/v1/projects/{project_id}/literature/source-quality` and `GET .../literature/source-quality` — assess and list source metadata/update checks
+- `GET /api/v1/projects/{project_id}/documents/{document_id}/evidence-candidates` — retrieve exact, unreviewed method/results/limitations passage candidates
+- `POST /api/v1/projects/{project_id}/experiments` — create a predefined statistical/model experiment after G3 dataset approval
+- `POST /api/v1/projects/{project_id}/experiments/{experiment_id}/run` — execute only after G4 approval of the exact experiment hash
+- `GET /api/v1/projects/{project_id}/experiments` and `/experiments/{experiment_id}/runs` — inspect experiment plans and reproducibility records
 - `GET /api/v1/projects/{project_id}/datasets/{dataset_id}/analysis` — retrieve saved EDA runs
 - `POST /api/v1/projects/{project_id}/manuscripts` — create a revisioned manuscript
 - `GET /api/v1/projects/{project_id}/manuscripts` — list manuscripts
