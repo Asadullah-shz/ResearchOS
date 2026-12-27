@@ -30,3 +30,5 @@ backups/
 *.dump
 test-data/convert_wine.py
 test-data/
+research_projects/
+research_projects/01_explainable_ml_tabular
