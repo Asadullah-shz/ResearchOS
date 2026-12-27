@@ -70,7 +70,7 @@ def make_split(path: str, schema: dict, *, seed: int, train_fraction: float, val
     if strategy == "temporal" and not time_column:
         raise ValueError("time_column is required for temporal splitting")
     if strategy not in {"random", "stratified", "group", "temporal"}:
-        raise ValueError("Split strategy must be random, group, or temporal")
+        raise ValueError("Split strategy must be random, stratified, group, or temporal")
 
     if strategy == "temporal":
         if any(rows[index].get(time_column) is None or not str(rows[index].get(time_column)).strip() for index in range(len(rows))):
