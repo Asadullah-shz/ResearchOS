@@ -177,3 +177,11 @@ The existing MVP already provides authentication/project membership, Crossref/Op
 - Adds G5 findings approval bound to the exact manuscript content hash; approval becomes stale if the manuscript is edited.
 - Safety boundary: saved paper metadata is not represented as verified passage-level evidence; no automatic causal interpretation or unsupported conclusions are generated.
 - Remaining R6 work: claim-to-passage evidence graph integration, contradiction detection, semantic synthesis, citation style rendering, integrity review, researcher editing UI and end-to-end acceptance tests.
+
+
+### R6–R8 implementation increment (2026-12-27)
+
+- R6: manuscript synthesis now includes researcher-entered claim/evidence links, page-source chunk IDs, and explicit flags for claims with contradictory or mixed evidence. These flags summarize recorded assessments; they do not autonomously determine scientific truth.
+- R7: added a publication-package endpoint gated on G5 approval for the exact manuscript version and content hash. The ZIP contains selected DOCX/LaTeX/PDF outputs, BibTeX, source register, integrity report, submission checklist, package README and SHA-256 manifest. It creates a G6 publication approval request; no external submission is performed.
+- R8: added Podman-native Containerfiles and Podman Compose configuration, non-root runtime for application containers, and liveness/readiness endpoints that check PostgreSQL/SQLite and Redis connectivity.
+- R8 remains incomplete pending security threat-model verification, sandbox isolation, secret rotation, backup/restore drills, object storage, monitoring/alerting, load/recovery testing, accessibility and browser E2E coverage.
