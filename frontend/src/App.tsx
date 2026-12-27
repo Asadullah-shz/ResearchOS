@@ -104,7 +104,22 @@ export default function App() {
       .then((items) => { if (active) setApprovals(items); })
       .catch((reason: Error) => { if (active) setError(reason.message); });
     api<ResearchWorkflow[]>("/projects/" + projectId + "/research-workflows", token)
-      .then((items) => { if (active) { setWorkflows(items); setSelectedWorkflow(items[0] || null); } })
+      .then(async (items) => {
+        if (!active) return;
+        setWorkflows(items);
+        const latest = items[0] || null;
+        setSelectedWorkflow(latest);
+        if (latest) {
+          const [events, candidates] = await Promise.all([
+            api<WorkflowEvent[]>("/projects/" + projectId + "/research-workflows/" + latest.id + "/events", token),
+            api<LiteratureCandidate[]>("/projects/" + projectId + "/research-workflows/" + latest.id + "/candidates", token),
+          ]);
+          if (active) { setWorkflowEvents(events); setWorkflowCandidates(candidates); }
+        } else {
+          setWorkflowEvents([]);
+          setWorkflowCandidates([]);
+        }
+      })
       .catch((reason: Error) => { if (active) setError(reason.message); });
     api<Manuscript[]>("/projects/" + projectId + "/manuscripts", token)
       .then((items) => {
