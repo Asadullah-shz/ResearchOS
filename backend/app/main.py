@@ -142,7 +142,7 @@ def list_papers(project_id: str):
     return store.list_papers(project_id)
 
 @app.get(f"{settings.api_prefix}/search/papers", response_model=list[AcademicPaperResponse])
-def academic_paper_search(q: str = Query(min_length=2, max_length=300), source: str = Query(default="crossref", pattern="^(crossref|openalex)$"), page: int = Query(default=1, ge=1, le=100), per_page: int = Query(default=10, ge=1, le=20)):
+def academic_paper_search(q: str = Query(min_length=2, max_length=300), source: str = Query(default="crossref", pattern="^(crossref|openalex|arxiv|europe_pmc)$"), page: int = Query(default=1, ge=1, le=100), per_page: int = Query(default=10, ge=1, le=20)):
     try: return search_papers(source, q.strip(), page, per_page)
     except ProviderError as exc: raise HTTPException(502, str(exc)) from exc
 
