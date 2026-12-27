@@ -6,7 +6,7 @@
 
 Plan research, discover academic literature, inspect source evidence, prepare datasets, run analyses, and create structured academic manuscripts in one workspace.
 
-[Research workflow](docs/assets/researchos-workflow.svg) · [Architecture](docs/ARCHITECTURE.md) · [Sample manuscripts](docs/examples/README.md) · [Technical documentation](docs/DEVELOPMENT.md)
+[Research workflow](docs/assets/researchos-workflow.svg) · [Architecture](docs/ARCHITECTURE.md) · [Sample manuscripts](docs/examples/README.md) · [Get started](docs/GETTING_STARTED.md)
 
 </div>
 
@@ -99,10 +99,11 @@ ResearchOS supports research work; it does not replace domain expertise, statist
 
 ## Documentation
 
+- [Getting started: installation, configuration, and run commands](docs/GETTING_STARTED.md)
+- [Technical development guide and implementation status](docs/DEVELOPMENT.md)
 - [Product requirements](docs/PRD.md)
 - [System architecture](docs/ARCHITECTURE.md)
-- [Technical development guide, setup, commands, and verification](docs/DEVELOPMENT.md)
 - [Autonomous research roadmap](docs/AUTONOMOUS_RESEARCH_ROADMAP.md)
 - [Sample manuscript artifacts and notes](docs/examples/README.md)
 
-All installation instructions, environment configuration, Docker/Podman commands, local run commands, test commands, CI details, and engineering implementation notes are maintained in the [technical development guide](docs/DEVELOPMENT.md), not on this front page.
+The root README is the project overview and results page. Setup instructions, environment configuration, Docker/Podman commands, local run commands, test commands, CI details, and engineering implementation notes are maintained in the linked technical documentation.
