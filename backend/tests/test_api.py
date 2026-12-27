@@ -229,17 +229,50 @@ def test_research_plan_revision_and_milestone_approval(monkeypatch, tmp_path):
     assert revised.json()["content_sha256"] != plan["content_sha256"]
 
 
+
 def test_only_project_owner_can_approve_research_milestones(monkeypatch, tmp_path):
     monkeypatch.setattr(store.settings, "database_url", f"sqlite:///{tmp_path}/approval-owner.db")
     store.init_db()
     owner_headers = register_and_login()
     project = client.post("/api/v1/projects", headers=owner_headers, json={"name": "Owner approval"})
     project_id = project.json()["id"]
-    editor_headers = register_and_login()
-    editor_user = store.get_user_by_email(
-        # Test helper account is identified by the bearer token subject through the authenticated membership API.
-        "placeholder@example.com"
+
+    editor_email = f"editor-{uuid4().hex[:10]}@example.com"
+    editor_password = "Strong-editor-password-2026!"
+    registered = client.post("/api/v1/auth/register", json={"email": editor_email, "password": editor_password})
+    assert registered.status_code == 201
+    editor_login = client.post("/api/v1/auth/login", json={"email": editor_email, "password": editor_password})
+    editor_headers = {"Authorization": f"Bearer {editor_login.json()['access_token']}"}
+    added = client.post(
+        f"/api/v1/projects/{project_id}/members",
+        headers=owner_headers,
+        json={"email": editor_email, "role": "editor"},
     )
-    assert editor_user is None
-    # A non-member cannot even reach this project; owner-only enforcement is exercised by a project editor.
-    # Add the editor account using the account created by register_and_login via a separate known email.
+    assert added.status_code == 201
+
+    payload = {
+        "title": "Protocol",
+        "research_question": "How do autonomous agents perform on software engineering benchmarks?",
+        "objectives": ["Compare approaches"],
+        "methodology": "Review primary studies and compare their documented benchmark methodology.",
+    }
+    plan = client.post(f"/api/v1/projects/{project_id}/research-plans", headers=owner_headers, json=payload).json()
+    approval = client.post(
+        f"/api/v1/projects/{project_id}/approvals",
+        headers=owner_headers,
+        json={
+            "milestone": "protocol",
+            "artifact_type": "research_plan",
+            "artifact_id": plan["id"],
+            "artifact_version": 1,
+            "artifact_sha256": plan["content_sha256"],
+            "summary": "Owner approval required before evidence collection begins.",
+        },
+    ).json()
+
+    denied = client.post(
+        f"/api/v1/projects/{project_id}/approvals/{approval['id']}/decision",
+        headers=editor_headers,
+        json={"decision": "approved", "rationale": "Attempted editor approval."},
+    )
+    assert denied.status_code == 403
