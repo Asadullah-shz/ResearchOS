@@ -78,7 +78,6 @@ def create_project(data: dict, owner_user_id: str | None = None) -> dict:
         if not exists and settings.environment == "test":
             db.execute("INSERT INTO users (id,email,password_hash,created_at) VALUES (?,?,?,?)", (owner_user_id, owner_user_id + "@pytest.invalid", "disabled", stamp))
         ident = str(uuid4())
-    with _lock, connect() as db:
         db.execute("INSERT INTO projects (id,name,description,research_question,created_at,updated_at,owner_user_id) VALUES (?,?,?,?,?,?,?)", (ident, data["name"], data.get("description", ""), data.get("research_question", ""), stamp, stamp, owner_user_id))
         db.execute("INSERT INTO project_members (project_id,user_id,role,created_at) VALUES (?,?,?,?)", (ident, owner_user_id, "owner", stamp))
         return row_dict(db.execute("SELECT * FROM projects WHERE id=?", (ident,)).fetchone())
@@ -143,12 +142,17 @@ def list_document_chunks(project_id: str, document_id: str) -> list[dict]:
     with connect() as db: return [dict(r) for r in db.execute("SELECT id,document_id,page_number,chunk_index,content,char_start,char_end FROM document_chunks WHERE project_id=? AND document_id=? ORDER BY page_number,chunk_index", (project_id, document_id))]
 
 def search_chunks(project_id: str, query: str, limit: int = 8) -> list[dict]:
-    terms = [term for term in query.lower().split() if len(term) > 1][:8]
-    if not terms: return []
-    clauses = " OR ".join("LOWER(content) LIKE ?" for _ in terms)
-    params = [project_id] + ["%" + term + "%" for term in terms] + [limit]
-    sql = "SELECT c.id,c.document_id,d.filename,c.page_number,c.chunk_index,c.content,c.char_start,c.char_end FROM document_chunks c JOIN documents d ON d.id=c.document_id WHERE c.project_id=? AND (" + clauses + ") ORDER BY c.page_number,c.chunk_index LIMIT ?"
-    with connect() as db: return [dict(r) for r in db.execute(sql, params)]
+    from app.retrieval import rank_chunks, tokenize
+
+    terms = list(dict.fromkeys(tokenize(query)))[:12]
+    if not terms:
+        return []
+    clauses = " OR ".join("LOWER(c.content) LIKE ?" for _ in terms)
+    params = [project_id] + ["%" + term + "%" for term in terms]
+    sql = "SELECT c.id,c.document_id,d.filename,c.page_number,c.chunk_index,c.content,c.char_start,c.char_end FROM document_chunks c JOIN documents d ON d.id=c.document_id WHERE c.project_id=? AND (" + clauses + ")"
+    with connect() as db:
+        candidates = [dict(row) for row in db.execute(sql, params)]
+    return rank_chunks(query, candidates, limit)
 
 def create_evidence_claim(project_id: str, data: dict) -> dict:
     stamp, ident = now(), str(uuid4())
@@ -167,6 +171,8 @@ def get_evidence_claim(project_id: str, claim_id: str) -> dict | None:
 def link_claim_evidence(project_id: str, claim_id: str, chunk_id: str, relation: str, assessment: str, rationale: str) -> dict:
     stamp, ident = now(), str(uuid4())
     with _lock, connect() as db:
+        claim = db.execute("SELECT id FROM evidence_claims WHERE id=? AND project_id=?", (claim_id, project_id)).fetchone()
+        if not claim: raise ValueError("Claim not found in this project")
         chunk = db.execute("SELECT id FROM document_chunks WHERE id=? AND project_id=?", (chunk_id, project_id)).fetchone()
         if not chunk: raise ValueError("Evidence chunk not found in this project")
         db.execute("INSERT INTO claim_evidence (id,claim_id,chunk_id,relation,assessment,rationale,created_at) VALUES (?,?,?,?,?,?,?)", (ident, claim_id, chunk_id, relation, assessment, rationale, stamp))
