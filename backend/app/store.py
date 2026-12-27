@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sqlite3
 from pathlib import Path
@@ -656,6 +657,10 @@ def decide_approval_request(project_id: str, approval_id: str, user_id: str, dec
         elif row["artifact_type"] == "experiment":
             artifact = get_experiment(project_id, row["artifact_id"])
             artifact_hash = artifact["config_sha256"] if artifact else None
+        elif row["artifact_type"] == "manuscript":
+            artifact = get_manuscript(project_id, row["artifact_id"])
+            payload = {"title": artifact["title"], "sections": artifact["sections"]} if artifact else None
+            artifact_hash = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest() if payload else None
         if artifact_hash != row["artifact_sha256"]:
             db.execute("UPDATE approval_requests SET status='stale',decided_by=?,rationale=?,decided_at=? WHERE id=? AND project_id=?", (user_id, "Artifact version or content hash changed; approval cannot be applied.", stamp, approval_id, project_id))
             return get_approval_request(project_id, approval_id)
