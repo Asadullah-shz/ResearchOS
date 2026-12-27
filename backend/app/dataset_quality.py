@@ -128,6 +128,18 @@ def make_split(path: str, schema: dict, *, seed: int, train_fraction: float, val
         ordered_time_valid = max(time_key(i) for i in assignments["train"]) <= min(time_key(i) for i in assignments["validation"]) <= min(time_key(i) for i in assignments["test"])
         if not ordered_time_valid:
             raise ValueError("Temporal split ordering is invalid")
+    feature_keys = {
+        name: {
+            hashlib.sha256(json.dumps({column: rows[index].get(column) for column in features},
+                                      sort_keys=True, default=str, separators=(",", ":")).encode()).hexdigest()
+            for index in indices
+        }
+        for name, indices in assignments.items()
+    }
+    train_validation_overlap = feature_keys["train"] & feature_keys["validation"]
+    train_test_overlap = feature_keys["train"] & feature_keys["test"]
+    validation_test_overlap = feature_keys["validation"] & feature_keys["test"]
+    cross_partition_feature_duplicates = len(train_validation_overlap | train_test_overlap | validation_test_overlap)
     payload = {
         "strategy": strategy, "seed": seed, "dataset_rows": len(rows),
         "fractions_requested": {"train": train_fraction, "validation": validation_fraction, "test": test_fraction},
@@ -135,9 +147,11 @@ def make_split(path: str, schema: dict, *, seed: int, train_fraction: float, val
         "row_indices": assignments, "group_column": group_column, "time_column": time_column,
         "target_column": target_column, "feature_columns": features,
         "group_overlap_count": len(overlaps), "temporal_order_valid": ordered_time_valid,
+        "cross_partition_feature_duplicate_count": cross_partition_feature_duplicates,
         "dataset_row_order_sha256": hashlib.sha256("\n".join(str(i) for i in range(len(rows))).encode()).hexdigest(),
         "warnings": ["A split manifest stores row indices, not copied data. Preserve the exact dataset version and row order.",
-                     "Review class balance, temporal drift, duplicate entities and preprocessing leakage before model fitting."],
+                     "Review class balance, temporal drift, duplicate entities and preprocessing leakage before model fitting.",
+                     "Identical feature rows across partitions are flagged; inspect whether repeated observations can leak target information."],
     }
     payload["split_sha256"] = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return payload
