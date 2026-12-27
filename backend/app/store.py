@@ -91,7 +91,7 @@ def init_db() -> None:
         CREATE INDEX IF NOT EXISTS idx_analysis_document ON analysis_runs(project_id, document_id, created_at);
         CREATE TABLE IF NOT EXISTS workflow_runs (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, workflow_type TEXT NOT NULL, query TEXT NOT NULL, provider TEXT NOT NULL, status TEXT NOT NULL, result_json TEXT NOT NULL, created_at TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS idx_workflow_runs_project ON workflow_runs(project_id, created_at);
-        CREATE TABLE IF NOT EXISTS datasets (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, filename TEXT NOT NULL, file_path TEXT NOT NULL, sha256 TEXT NOT NULL, byte_size INTEGER NOT NULL, row_count INTEGER NOT NULL, column_count INTEGER NOT NULL, schema_json TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(project_id, sha256));
+        CREATE TABLE IF NOT EXISTS datasets (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, filename TEXT NOT NULL, file_path TEXT NOT NULL, sha256 TEXT NOT NULL, byte_size INTEGER NOT NULL, row_count INTEGER NOT NULL, column_count INTEGER NOT NULL, schema_json TEXT NOT NULL, created_at TEXT NOT NULL, dataset_group_id TEXT, version INTEGER, parent_dataset_id TEXT REFERENCES datasets(id), source_url TEXT, license TEXT, provenance_json TEXT NOT NULL DEFAULT '{}', UNIQUE(project_id, sha256));
         CREATE INDEX IF NOT EXISTS idx_datasets_project ON datasets(project_id, created_at);
         CREATE TABLE IF NOT EXISTS dataset_analyses (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, dataset_id TEXT NOT NULL REFERENCES datasets(id) ON DELETE CASCADE, status TEXT NOT NULL, result_json TEXT NOT NULL, created_at TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS idx_dataset_analyses_dataset ON dataset_analyses(project_id, dataset_id, created_at);
@@ -138,6 +138,31 @@ def init_db() -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_literature_candidates_workflow ON research_literature_candidates(workflow_id, screening_status, relevance_score);
         """)
+        if isinstance(db, sqlite3.Connection):
+            dataset_columns = {row["name"] for row in db.execute("PRAGMA table_info(datasets)")}
+            additions = {
+                "dataset_group_id": "TEXT",
+                "version": "INTEGER",
+                "parent_dataset_id": "TEXT REFERENCES datasets(id)",
+                "source_url": "TEXT",
+                "license": "TEXT",
+                "provenance_json": "TEXT NOT NULL DEFAULT '{}'",
+            }
+            for column, definition in additions.items():
+                if column not in dataset_columns:
+                    db.execute(f"ALTER TABLE datasets ADD COLUMN {column} {definition}")
+            db.execute("UPDATE datasets SET dataset_group_id=id WHERE dataset_group_id IS NULL")
+            db.execute("UPDATE datasets SET version=1 WHERE version IS NULL")
+        else:
+            db.execute("ALTER TABLE datasets ADD COLUMN IF NOT EXISTS dataset_group_id TEXT")
+            db.execute("ALTER TABLE datasets ADD COLUMN IF NOT EXISTS version INTEGER")
+            db.execute("ALTER TABLE datasets ADD COLUMN IF NOT EXISTS parent_dataset_id TEXT REFERENCES datasets(id)")
+            db.execute("ALTER TABLE datasets ADD COLUMN IF NOT EXISTS source_url TEXT")
+            db.execute("ALTER TABLE datasets ADD COLUMN IF NOT EXISTS license TEXT")
+            db.execute("ALTER TABLE datasets ADD COLUMN IF NOT EXISTS provenance_json TEXT NOT NULL DEFAULT '{}'")
+            db.execute("UPDATE datasets SET dataset_group_id=id WHERE dataset_group_id IS NULL")
+            db.execute("UPDATE datasets SET version=1 WHERE version IS NULL")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_datasets_group_version ON datasets(project_id,dataset_group_id,version)")
         if isinstance(db, sqlite3.Connection):
             project_columns = {row["name"] for row in db.execute("PRAGMA table_info(projects)")}
             if "owner_user_id" not in project_columns:
