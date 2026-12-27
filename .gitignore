@@ -32,3 +32,5 @@ test-data/convert_wine.py
 test-data/
 research_projects/
 research_projects/01_explainable_ml_tabular
+research_projects/02_explainable_ml_tabular
+south_german_credit.csv
