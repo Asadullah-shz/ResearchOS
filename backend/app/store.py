@@ -750,3 +750,9 @@ def list_experiment_runs(project_id: str, experiment_id: str) -> list[dict]:
         return [{"id": row["id"], "project_id": row["project_id"], "experiment_id": row["experiment_id"],
                  "status": row["status"], "result": json.loads(row["result_json"]),
                  "manifest": json.loads(row["manifest_json"]), "created_at": row["created_at"]} for row in rows]
+
+
+def set_experiment_status(project_id: str, experiment_id: str, status: str) -> dict | None:
+    with _lock, connect() as db:
+        db.execute("UPDATE experiments SET status=? WHERE project_id=? AND id=?", (status, project_id, experiment_id))
+    return get_experiment(project_id, experiment_id)
