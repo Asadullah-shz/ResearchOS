@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from uuid import uuid4
 import fitz
-from fastapi import FastAPI, HTTPException, UploadFile, File, Query, Request
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse
 from app.config import settings
@@ -384,7 +384,7 @@ def export_manuscript_file(project_id: str, manuscript_id: str, data: Manuscript
 
 
 @app.post(f"{settings.api_prefix}/projects/{{project_id}}/datasets/upload", response_model=DatasetResponse, status_code=201)
-async def upload_dataset(project_id: str, file: UploadFile = File(...)):
+async def upload_dataset(project_id: str, request: Request, file: UploadFile = File(...), source_url: str | None = Form(default=None, max_length=2000), license_name: str | None = Form(default=None, max_length=300, alias="license")):
     if not store.get_project(project_id):
         raise HTTPException(404, "Project not found")
     if not file.filename:
@@ -426,6 +426,9 @@ async def upload_dataset(project_id: str, file: UploadFile = File(...)):
             "row_count": column_schema["row_count"],
             "column_count": column_schema["column_count"],
             "schema": column_schema,
+            "source_url": source_url,
+            "license": license_name,
+            "provenance": {"uploaded_by": request.state.user_id, "source_url": source_url, "license": license_name, "sha256": digest},
         })
     except Exception as exc:
         file_path.unlink(missing_ok=True)
@@ -433,7 +436,7 @@ async def upload_dataset(project_id: str, file: UploadFile = File(...)):
             raise HTTPException(409, "This dataset is already uploaded to this project") from exc
         raise
     return {
-        **{key: dataset[key] for key in ("id", "project_id", "filename", "sha256", "byte_size", "row_count", "column_count", "created_at")},
+        **{key: dataset[key] for key in ("id", "project_id", "dataset_group_id", "version", "parent_dataset_id", "source_url", "license", "provenance", "filename", "sha256", "byte_size", "row_count", "column_count", "created_at")},
         "column_schema": dataset["schema"],
     }
 
@@ -444,7 +447,7 @@ def list_datasets(project_id: str):
         raise HTTPException(404, "Project not found")
     return [
         {
-            **{key: item[key] for key in ("id", "project_id", "filename", "sha256", "byte_size", "row_count", "column_count", "created_at")},
+            **{key: item[key] for key in ("id", "project_id", "dataset_group_id", "version", "parent_dataset_id", "source_url", "license", "provenance", "filename", "sha256", "byte_size", "row_count", "column_count", "created_at")},
             "column_schema": item["schema"],
         }
         for item in store.list_datasets(project_id)
@@ -459,7 +462,7 @@ def get_dataset(project_id: str, dataset_id: str):
     if not dataset:
         raise HTTPException(404, "Dataset not found")
     return {
-        **{key: dataset[key] for key in ("id", "project_id", "filename", "sha256", "byte_size", "row_count", "column_count", "created_at")},
+        **{key: dataset[key] for key in ("id", "project_id", "dataset_group_id", "version", "parent_dataset_id", "source_url", "license", "provenance", "filename", "sha256", "byte_size", "row_count", "column_count", "created_at")},
         "column_schema": dataset["schema"],
     }
 
