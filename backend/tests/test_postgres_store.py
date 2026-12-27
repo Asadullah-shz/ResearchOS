@@ -14,6 +14,9 @@ class FakeConnection:
         self.calls.append((query, params))
         return None
 
+    def cursor(self):
+        return self
+
     def executemany(self, query, params_seq):
         self.calls.append((query, list(params_seq)))
         return None
