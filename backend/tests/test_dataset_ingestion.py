@@ -36,3 +36,42 @@ def test_csv_rejects_invalid_or_empty_files(content):
 def test_csv_row_limit_is_enforced():
     with pytest.raises(DatasetValidationError, match="row limit"):
         infer_csv_schema(b"id\n1\n2\n3\n", max_rows=2)
+
+
+def test_parquet_schema_inference_preserves_native_types():
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    sink = pa.BufferOutputStream()
+    table = pa.table({
+        "issue_id": [101, 102, 103],
+        "resolution_time": [1.5, 2.0, None],
+        "resolved": [True, False, True],
+        "repository": ["alpha", "beta", "alpha"],
+    })
+    pq.write_table(table, sink)
+
+    result = infer_parquet_schema(sink.getvalue().to_pybytes())
+    columns = {column["name"]: column for column in result["columns"]}
+
+    assert result["row_count"] == 3
+    assert result["column_count"] == 4
+    assert result["encoding"] == "parquet"
+    assert columns["issue_id"]["inferred_type"] == "integer"
+    assert columns["resolution_time"]["inferred_type"] == "number"
+    assert columns["resolution_time"]["missing_count"] == 1
+    assert columns["resolved"]["inferred_type"] == "boolean"
+    assert columns["repository"]["inferred_type"] == "string"
+
+
+def test_parquet_schema_inference_rejects_invalid_and_oversized_inputs():
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    with pytest.raises(DatasetValidationError, match="invalid"):
+        infer_parquet_schema(b"not a parquet file")
+
+    sink = pa.BufferOutputStream()
+    pq.write_table(pa.table({"id": [1, 2, 3]}), sink)
+    with pytest.raises(DatasetValidationError, match="row limit"):
+        infer_parquet_schema(sink.getvalue().to_pybytes(), max_rows=2)
