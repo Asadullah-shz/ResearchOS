@@ -16,8 +16,15 @@ def _iter_rows(path: Path, max_rows: int) -> Iterable[dict]:
     if path.suffix.lower() == ".parquet":
         import pyarrow.parquet as pq
 
-        table = pq.read_table(path).slice(0, max_rows)
-        yield from table.to_pylist()
+        parquet_file = pq.ParquetFile(path)
+        remaining = max_rows
+        for batch in parquet_file.iter_batches(batch_size=min(4096, max_rows)):
+            rows = batch.to_pylist()
+            for row in rows:
+                if remaining <= 0:
+                    return
+                yield row
+                remaining -= 1
         return
 
     with path.open("r", encoding="utf-8-sig", newline="") as source:
