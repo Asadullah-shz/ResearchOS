@@ -64,7 +64,12 @@ def save_checkpoint(workflow_id: str, stage: str, key: str, payload: dict) -> di
 
 def checkpoint_dict(row) -> dict:
     item = dict(row)
-    item["payload"] = json.loads(item.pop("payload_json"))
+    serialized = item.pop("payload_json")
+    item["payload"] = json.loads(serialized)
+    canonical = json.dumps(item["payload"], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    actual_digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    if actual_digest != item["payload_sha256"]:
+        raise RuntimeError("Workflow checkpoint integrity verification failed")
     return item
 
 
@@ -222,6 +227,16 @@ def retry_run(project_id: str, workflow_id: str) -> dict | None:
 
 
 def decide_run(project_id: str, workflow_id: str, user_id: str, decision: str, rationale: str) -> dict | None:
+    snapshot = get_run(project_id, workflow_id)
+    if not snapshot:
+        return None
+    checkpoint = get_checkpoint(workflow_id, "literature_discovery")
+    if not checkpoint:
+        raise ValueError("The literature discovery checkpoint is missing; approval cannot be recorded")
+    canonical_result = json.dumps(snapshot["result"], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    result_digest = hashlib.sha256(canonical_result.encode("utf-8")).hexdigest()
+    if result_digest != checkpoint["payload_sha256"]:
+        raise ValueError("The workflow result no longer matches its immutable checkpoint")
     stamp = store.now()
     with store._lock, store.connect() as db:
         row = db.execute(
@@ -241,5 +256,5 @@ def decide_run(project_id: str, workflow_id: str, user_id: str, decision: str, r
             WHERE id=? AND project_id=? AND status='awaiting_approval'""",
             (next_status, next_stage, next_progress, rationale[:4000], stamp, stamp, workflow_id, project_id),
         )
-        append_event(db, workflow_id, "researcher_decision", next_stage, {"decision": decision, "rationale": rationale, "decided_by": user_id})
+        append_event(db, workflow_id, "researcher_decision", next_stage, {"decision": decision, "rationale": rationale, "decided_by": user_id, "checkpoint_sha256": checkpoint["payload_sha256"]})
     return get_run(project_id, workflow_id)
