@@ -145,7 +145,9 @@ def update_run(workflow_id: str, *, status: str | None = None, stage: str | None
                progress: int | None = None, result: dict | None = None,
                last_error: str | None = None, clear_lease: bool = False,
                finished: bool = False, retry_delay_seconds: int | None = None,
-               expected_status: str | None = None, lease_owner: str | None = None) -> bool:
+               expected_status: str | None = None, lease_owner: str | None = None,
+               event_type: str | None = None, event_stage: str | None = None,
+               event_payload: dict | None = None) -> bool:
     fields, values = ["updated_at=?"], [store.now()]
     if status is not None:
         fields.append("status=?"); values.append(status)
@@ -174,6 +176,8 @@ def update_run(workflow_id: str, *, status: str | None = None, stage: str | None
         values.append(lease_owner)
     with store._lock, store.connect() as db:
         cursor = db.execute(f"UPDATE research_workflow_runs SET {', '.join(fields)} WHERE {where}", values)
+        if cursor.rowcount == 1 and event_type:
+            append_event(db, workflow_id, event_type, event_stage or stage or "unknown", event_payload or {})
         return cursor.rowcount == 1
 
 
