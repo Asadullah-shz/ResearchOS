@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sqlite3
 from pathlib import Path
@@ -91,9 +92,15 @@ def init_db() -> None:
         CREATE INDEX IF NOT EXISTS idx_analysis_document ON analysis_runs(project_id, document_id, created_at);
         CREATE TABLE IF NOT EXISTS workflow_runs (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, workflow_type TEXT NOT NULL, query TEXT NOT NULL, provider TEXT NOT NULL, status TEXT NOT NULL, result_json TEXT NOT NULL, created_at TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS idx_workflow_runs_project ON workflow_runs(project_id, created_at);
-        CREATE TABLE IF NOT EXISTS datasets (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, filename TEXT NOT NULL, file_path TEXT NOT NULL, sha256 TEXT NOT NULL, byte_size INTEGER NOT NULL, row_count INTEGER NOT NULL, column_count INTEGER NOT NULL, schema_json TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(project_id, sha256));
+        CREATE TABLE IF NOT EXISTS datasets (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, filename TEXT NOT NULL, file_path TEXT NOT NULL, sha256 TEXT NOT NULL, byte_size INTEGER NOT NULL, row_count INTEGER NOT NULL, column_count INTEGER NOT NULL, schema_json TEXT NOT NULL, created_at TEXT NOT NULL, dataset_group_id TEXT, version INTEGER, parent_dataset_id TEXT REFERENCES datasets(id), source_url TEXT, license TEXT, provenance_json TEXT NOT NULL DEFAULT '{}', UNIQUE(project_id, sha256));
         CREATE INDEX IF NOT EXISTS idx_datasets_project ON datasets(project_id, created_at);
         CREATE TABLE IF NOT EXISTS dataset_analyses (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, dataset_id TEXT NOT NULL REFERENCES datasets(id) ON DELETE CASCADE, status TEXT NOT NULL, result_json TEXT NOT NULL, created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS literature_source_assessments (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, source_json TEXT NOT NULL, assessment_json TEXT NOT NULL, assessed_by TEXT REFERENCES users(id), created_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_source_assessments_project ON literature_source_assessments(project_id,created_at);
+        CREATE TABLE IF NOT EXISTS experiments (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, dataset_id TEXT NOT NULL REFERENCES datasets(id) ON DELETE CASCADE, dataset_sha256 TEXT NOT NULL, config_json TEXT NOT NULL, config_sha256 TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('awaiting_approval','approved','running','completed','failed')), created_by TEXT NOT NULL REFERENCES users(id), created_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_experiments_project ON experiments(project_id,created_at);
+        CREATE TABLE IF NOT EXISTS experiment_runs (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, experiment_id TEXT NOT NULL REFERENCES experiments(id) ON DELETE CASCADE, status TEXT NOT NULL CHECK(status IN ('completed','failed')), result_json TEXT NOT NULL, manifest_json TEXT NOT NULL, created_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_experiment_runs_experiment ON experiment_runs(experiment_id,created_at);
         CREATE INDEX IF NOT EXISTS idx_dataset_analyses_dataset ON dataset_analyses(project_id, dataset_id, created_at);
         CREATE TABLE IF NOT EXISTS manuscripts (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, title TEXT NOT NULL, current_version INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS manuscript_revisions (id TEXT PRIMARY KEY, manuscript_id TEXT NOT NULL REFERENCES manuscripts(id) ON DELETE CASCADE, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, version INTEGER NOT NULL, content_json TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(manuscript_id, version));
@@ -102,7 +109,67 @@ def init_db() -> None:
         CREATE INDEX IF NOT EXISTS idx_research_plans_project ON research_plans(project_id, created_at);
         CREATE TABLE IF NOT EXISTS approval_requests (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, milestone TEXT NOT NULL, artifact_type TEXT NOT NULL, artifact_id TEXT NOT NULL, artifact_version INTEGER NOT NULL, artifact_sha256 TEXT NOT NULL, summary TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','approved','changes_requested','rejected','stale')), requested_by TEXT NOT NULL REFERENCES users(id), decided_by TEXT REFERENCES users(id), rationale TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, decided_at TEXT);
         CREATE INDEX IF NOT EXISTS idx_approvals_project ON approval_requests(project_id, created_at);
+        CREATE TABLE IF NOT EXISTS research_workflow_runs (
+            id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            plan_id TEXT NOT NULL, plan_version INTEGER NOT NULL, workflow_type TEXT NOT NULL,
+            query TEXT NOT NULL, provider TEXT NOT NULL,
+            status TEXT NOT NULL CHECK(status IN ('queued','running','awaiting_approval','completed','failed','cancelled','rejected','needs_changes')),
+            current_stage TEXT NOT NULL, progress INTEGER NOT NULL DEFAULT 0,
+            attempt INTEGER NOT NULL DEFAULT 0, max_attempts INTEGER NOT NULL DEFAULT 3,
+            lease_owner TEXT, lease_expires_at TEXT, last_error TEXT NOT NULL DEFAULT '',
+            result_json TEXT NOT NULL DEFAULT '{}', created_by TEXT NOT NULL REFERENCES users(id),
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL, started_at TEXT, finished_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_research_workflow_project ON research_workflow_runs(project_id, created_at);
+        CREATE INDEX IF NOT EXISTS idx_research_workflow_queue ON research_workflow_runs(status, lease_expires_at, created_at);
+        CREATE TABLE IF NOT EXISTS research_workflow_events (
+            id TEXT PRIMARY KEY, workflow_id TEXT NOT NULL REFERENCES research_workflow_runs(id) ON DELETE CASCADE,
+            event_type TEXT NOT NULL, stage TEXT NOT NULL, payload_json TEXT NOT NULL, created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_research_workflow_events ON research_workflow_events(workflow_id, created_at);
+        CREATE TABLE IF NOT EXISTS research_workflow_checkpoints (
+            id TEXT PRIMARY KEY, workflow_id TEXT NOT NULL REFERENCES research_workflow_runs(id) ON DELETE CASCADE,
+            stage TEXT NOT NULL, checkpoint_key TEXT NOT NULL, payload_json TEXT NOT NULL,
+            payload_sha256 TEXT NOT NULL, created_at TEXT NOT NULL,
+            UNIQUE(workflow_id, stage, checkpoint_key)
+        );
+        CREATE INDEX IF NOT EXISTS idx_research_workflow_checkpoints ON research_workflow_checkpoints(workflow_id, stage);
+        CREATE TABLE IF NOT EXISTS research_literature_candidates (
+            id TEXT PRIMARY KEY, workflow_id TEXT NOT NULL REFERENCES research_workflow_runs(id) ON DELETE CASCADE,
+            candidate_key TEXT NOT NULL, provider TEXT NOT NULL, provider_id TEXT NOT NULL, doi TEXT,
+            title TEXT NOT NULL, metadata_json TEXT NOT NULL, relevance_score REAL NOT NULL DEFAULT 0,
+            screening_status TEXT NOT NULL CHECK(screening_status IN ('awaiting_researcher_screening','included','excluded','uncertain')),
+            rationale TEXT NOT NULL DEFAULT '', decided_by TEXT REFERENCES users(id),
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+            UNIQUE(workflow_id, candidate_key)
+        );
+        CREATE INDEX IF NOT EXISTS idx_literature_candidates_workflow ON research_literature_candidates(workflow_id, screening_status, relevance_score);
         """)
+        if isinstance(db, sqlite3.Connection):
+            dataset_columns = {row["name"] for row in db.execute("PRAGMA table_info(datasets)")}
+            additions = {
+                "dataset_group_id": "TEXT",
+                "version": "INTEGER",
+                "parent_dataset_id": "TEXT REFERENCES datasets(id)",
+                "source_url": "TEXT",
+                "license": "TEXT",
+                "provenance_json": "TEXT NOT NULL DEFAULT '{}'",
+            }
+            for column, definition in additions.items():
+                if column not in dataset_columns:
+                    db.execute(f"ALTER TABLE datasets ADD COLUMN {column} {definition}")
+            db.execute("UPDATE datasets SET dataset_group_id=id WHERE dataset_group_id IS NULL")
+            db.execute("UPDATE datasets SET version=1 WHERE version IS NULL")
+        else:
+            db.execute("ALTER TABLE datasets ADD COLUMN IF NOT EXISTS dataset_group_id TEXT")
+            db.execute("ALTER TABLE datasets ADD COLUMN IF NOT EXISTS version INTEGER")
+            db.execute("ALTER TABLE datasets ADD COLUMN IF NOT EXISTS parent_dataset_id TEXT REFERENCES datasets(id)")
+            db.execute("ALTER TABLE datasets ADD COLUMN IF NOT EXISTS source_url TEXT")
+            db.execute("ALTER TABLE datasets ADD COLUMN IF NOT EXISTS license TEXT")
+            db.execute("ALTER TABLE datasets ADD COLUMN IF NOT EXISTS provenance_json TEXT NOT NULL DEFAULT '{}'")
+            db.execute("UPDATE datasets SET dataset_group_id=id WHERE dataset_group_id IS NULL")
+            db.execute("UPDATE datasets SET version=1 WHERE version IS NULL")
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_datasets_group_version_unique ON datasets(project_id,dataset_group_id,version)")
         if isinstance(db, sqlite3.Connection):
             project_columns = {row["name"] for row in db.execute("PRAGMA table_info(projects)")}
             if "owner_user_id" not in project_columns:
@@ -331,29 +398,44 @@ def get_workflow_run(project_id: str, workflow_id: str) -> dict | None:
 def create_dataset(project_id: str, data: dict) -> dict:
     ident, stamp = data.get("id") or str(uuid4()), now()
     with _lock, connect() as db:
-        db.execute(
-            "INSERT INTO datasets (id,project_id,filename,file_path,sha256,byte_size,row_count,column_count,schema_json,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (ident, project_id, data["filename"], data["file_path"], data["sha256"], data["byte_size"], data["row_count"], data["column_count"], json.dumps(data["schema"]), stamp),
-        )
-        row = db.execute(
-            "SELECT id,project_id,filename,sha256,byte_size,row_count,column_count,schema_json,created_at FROM datasets WHERE id=?",
-            (ident,),
+        parent = db.execute(
+            """SELECT id,dataset_group_id,version FROM datasets
+            WHERE project_id=? AND LOWER(filename)=LOWER(?)
+            ORDER BY version DESC,created_at DESC LIMIT 1""",
+            (project_id, data["filename"]),
         ).fetchone()
+        group_id = (parent["dataset_group_id"] or parent["id"]) if parent else ident
+        version = (parent["version"] or 1) + 1 if parent else 1
+        parent_id = parent["id"] if parent else None
+        provenance = data.get("provenance") or {}
+        db.execute(
+            """INSERT INTO datasets
+            (id,project_id,filename,file_path,sha256,byte_size,row_count,column_count,schema_json,created_at,
+             dataset_group_id,version,parent_dataset_id,source_url,license,provenance_json)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (ident, project_id, data["filename"], data["file_path"], data["sha256"], data["byte_size"],
+             data["row_count"], data["column_count"], json.dumps(data["schema"]), stamp,
+             group_id, version, parent_id, data.get("source_url"), data.get("license"),
+             json.dumps(provenance, ensure_ascii=False)),
+        )
+        row = db.execute("SELECT * FROM datasets WHERE id=?", (ident,)).fetchone()
         item = dict(row)
         item["schema"] = json.loads(item.pop("schema_json"))
+        item["provenance"] = json.loads(item.pop("provenance_json") or "{}")
         return item
 
 
 def list_datasets(project_id: str) -> list[dict]:
     with connect() as db:
         rows = db.execute(
-            "SELECT id,project_id,filename,sha256,byte_size,row_count,column_count,schema_json,created_at FROM datasets WHERE project_id=? ORDER BY created_at DESC",
+            "SELECT * FROM datasets WHERE project_id=? ORDER BY created_at DESC",
             (project_id,),
         )
         output = []
         for row in rows:
             item = dict(row)
             item["schema"] = json.loads(item.pop("schema_json"))
+            item["provenance"] = json.loads(item.pop("provenance_json") or "{}")
             output.append(item)
         return output
 
@@ -361,13 +443,14 @@ def list_datasets(project_id: str) -> list[dict]:
 def get_dataset(project_id: str, dataset_id: str) -> dict | None:
     with connect() as db:
         row = db.execute(
-            "SELECT id,project_id,filename,file_path,sha256,byte_size,row_count,column_count,schema_json,created_at FROM datasets WHERE id=? AND project_id=?",
+            "SELECT * FROM datasets WHERE id=? AND project_id=?",
             (dataset_id, project_id),
         ).fetchone()
         if not row:
             return None
         item = dict(row)
         item["schema"] = json.loads(item.pop("schema_json"))
+        item["provenance"] = json.loads(item.pop("provenance_json") or "{}")
         return item
 
 
@@ -561,11 +644,26 @@ def decide_approval_request(project_id: str, approval_id: str, user_id: str, dec
             return None
         if row["status"] != "pending":
             raise ValueError("Approval request is no longer pending")
+        artifact_hash = None
         if row["artifact_type"] == "research_plan":
             artifact = get_research_plan(project_id, row["artifact_id"], row["artifact_version"])
-            if not artifact or artifact["content_sha256"] != row["artifact_sha256"]:
-                db.execute("UPDATE approval_requests SET status='stale',decided_by=?,rationale=?,decided_at=? WHERE id=? AND project_id=?", (user_id, "Artifact version or content hash changed; approval cannot be applied.", stamp, approval_id, project_id))
-                return get_approval_request(project_id, approval_id)
+            artifact_hash = artifact["content_sha256"] if artifact else None
+        elif row["artifact_type"] == "dataset":
+            artifact = get_dataset(project_id, row["artifact_id"])
+            artifact_hash = artifact["sha256"] if artifact else None
+        elif row["artifact_type"] == "analysis":
+            artifact = get_dataset_analysis(project_id, row["artifact_id"])
+            artifact_hash = (artifact.get("result") or {}).get("split_sha256") if artifact else None
+        elif row["artifact_type"] == "experiment":
+            artifact = get_experiment(project_id, row["artifact_id"])
+            artifact_hash = artifact["config_sha256"] if artifact else None
+        elif row["artifact_type"] == "manuscript":
+            artifact = get_manuscript(project_id, row["artifact_id"])
+            payload = {"title": artifact["title"], "sections": artifact["sections"]} if artifact else None
+            artifact_hash = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest() if payload else None
+        if artifact_hash != row["artifact_sha256"]:
+            db.execute("UPDATE approval_requests SET status='stale',decided_by=?,rationale=?,decided_at=? WHERE id=? AND project_id=?", (user_id, "Artifact version or content hash changed; approval cannot be applied.", stamp, approval_id, project_id))
+            return get_approval_request(project_id, approval_id)
         db.execute(
             "UPDATE approval_requests SET status=?,decided_by=?,rationale=?,decided_at=? WHERE id=? AND project_id=? AND status='pending'",
             (decision, user_id, rationale, stamp, approval_id, project_id),
@@ -573,4 +671,93 @@ def decide_approval_request(project_id: str, approval_id: str, user_id: str, dec
         if row["artifact_type"] == "research_plan":
             plan_status = "approved" if decision == "approved" else "changes_requested" if decision == "changes_requested" else "draft"
             db.execute("UPDATE research_plans SET status=? WHERE project_id=? AND plan_id=? AND version=?", (plan_status, project_id, row["artifact_id"], row["artifact_version"]))
+        elif row["artifact_type"] == "experiment":
+            experiment_status = "approved" if decision == "approved" else "failed"
+            db.execute("UPDATE experiments SET status=? WHERE project_id=? AND id=?", (experiment_status, project_id, row["artifact_id"]))
     return get_approval_request(project_id, approval_id)
+
+
+def save_source_quality_assessment(project_id: str, user_id: str, source: dict, assessment: dict) -> dict:
+    ident, stamp = str(uuid4()), now()
+    with _lock, connect() as db:
+        db.execute(
+            "INSERT INTO literature_source_assessments (id,project_id,source_json,assessment_json,assessed_by,created_at) VALUES (?,?,?,?,?,?)",
+            (ident, project_id, json.dumps(source, ensure_ascii=False), json.dumps(assessment, ensure_ascii=False), user_id, stamp),
+        )
+    return {"id": ident, "project_id": project_id, "source": source, "assessment": assessment, "assessed_by": user_id, "created_at": stamp}
+
+
+def list_source_quality_assessments(project_id: str) -> list[dict]:
+    with connect() as db:
+        rows = db.execute("SELECT * FROM literature_source_assessments WHERE project_id=? ORDER BY created_at DESC", (project_id,))
+        return [{"id": row["id"], "project_id": row["project_id"], "source": json.loads(row["source_json"]),
+                 "assessment": json.loads(row["assessment_json"]), "assessed_by": row["assessed_by"], "created_at": row["created_at"]} for row in rows]
+
+
+def get_dataset_analysis(project_id: str, analysis_id: str) -> dict | None:
+    with connect() as db:
+        row = db.execute("SELECT * FROM dataset_analyses WHERE project_id=? AND id=?", (project_id, analysis_id)).fetchone()
+        if not row:
+            return None
+        item = dict(row)
+        item["result"] = json.loads(item.pop("result_json"))
+        return item
+
+
+def create_experiment(project_id: str, user_id: str, dataset: dict, config: dict, config_sha256: str) -> dict:
+    ident, stamp = str(uuid4()), now()
+    with _lock, connect() as db:
+        db.execute(
+            "INSERT INTO experiments (id,project_id,dataset_id,dataset_sha256,config_json,config_sha256,status,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+            (ident, project_id, dataset["id"], dataset["sha256"], json.dumps(config, ensure_ascii=False, sort_keys=True),
+             config_sha256, "awaiting_approval", user_id, stamp),
+        )
+    return get_experiment(project_id, ident)
+
+
+def get_experiment(project_id: str, experiment_id: str) -> dict | None:
+    with connect() as db:
+        row = db.execute("SELECT * FROM experiments WHERE project_id=? AND id=?", (project_id, experiment_id)).fetchone()
+        if not row:
+            return None
+        item = dict(row)
+        item["config"] = json.loads(item.pop("config_json"))
+        return item
+
+
+def list_experiments(project_id: str) -> list[dict]:
+    with connect() as db:
+        rows = db.execute("SELECT * FROM experiments WHERE project_id=? ORDER BY created_at DESC", (project_id,))
+        output = []
+        for row in rows:
+            item = dict(row)
+            item["config"] = json.loads(item.pop("config_json"))
+            output.append(item)
+        return output
+
+
+def save_experiment_run(project_id: str, experiment_id: str, status: str, result: dict, manifest: dict) -> dict:
+    ident, stamp = str(uuid4()), now()
+    with _lock, connect() as db:
+        db.execute(
+            "INSERT INTO experiment_runs (id,project_id,experiment_id,status,result_json,manifest_json,created_at) VALUES (?,?,?,?,?,?,?)",
+            (ident, project_id, experiment_id, status, json.dumps(result, ensure_ascii=False),
+             json.dumps(manifest, ensure_ascii=False), stamp),
+        )
+        db.execute("UPDATE experiments SET status=? WHERE project_id=? AND id=?", ("completed" if status == "completed" else "failed", project_id, experiment_id))
+    return {"id": ident, "project_id": project_id, "experiment_id": experiment_id, "status": status,
+            "result": result, "manifest": manifest, "created_at": stamp}
+
+
+def list_experiment_runs(project_id: str, experiment_id: str) -> list[dict]:
+    with connect() as db:
+        rows = db.execute("SELECT * FROM experiment_runs WHERE project_id=? AND experiment_id=? ORDER BY created_at DESC", (project_id, experiment_id))
+        return [{"id": row["id"], "project_id": row["project_id"], "experiment_id": row["experiment_id"],
+                 "status": row["status"], "result": json.loads(row["result_json"]),
+                 "manifest": json.loads(row["manifest_json"]), "created_at": row["created_at"]} for row in rows]
+
+
+def set_experiment_status(project_id: str, experiment_id: str, status: str) -> dict | None:
+    with _lock, connect() as db:
+        db.execute("UPDATE experiments SET status=? WHERE project_id=? AND id=?", (status, project_id, experiment_id))
+    return get_experiment(project_id, experiment_id)

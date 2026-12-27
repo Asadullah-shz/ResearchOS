@@ -278,3 +278,89 @@ def test_only_project_owner_can_approve_research_milestones(monkeypatch, tmp_pat
         json={"decision": "approved", "rationale": "Attempted editor approval."},
     )
     assert denied.status_code == 403
+
+
+def test_json_jsonl_and_xlsx_dataset_upload_and_analysis(monkeypatch, tmp_path):
+    from io import BytesIO
+    from openpyxl import Workbook
+
+    monkeypatch.setattr(store.settings, "database_url", f"sqlite:///{tmp_path}/tabular-formats.db")
+    monkeypatch.setattr(store.settings, "storage_dir", str(tmp_path / "storage"))
+    store.init_db()
+    headers = register_and_login()
+    project = client.post("/api/v1/projects", headers=headers, json={"name": "Tabular formats"})
+    project_id = project.json()["id"]
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(["score", "system"])
+    sheet.append([1, "A"])
+    sheet.append([2, "A"])
+    sheet.append([3, "B"])
+    xlsx = BytesIO()
+    workbook.save(xlsx)
+    workbook.close()
+
+    fixtures = [
+        ("scores.json", b'[{"score":1,"system":"A"},{"score":2,"system":"A"},{"score":3,"system":"B"}]', "application/json", "json"),
+        ("scores.jsonl", b'{"score":1,"system":"A"}\n{"score":2,"system":"A"}\n{"score":3,"system":"B"}\n', "application/x-ndjson", "jsonl"),
+        ("scores.xlsx", xlsx.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"),
+    ]
+    for filename, content, content_type, source_format in fixtures:
+        uploaded = client.post(
+            f"/api/v1/projects/{project_id}/datasets/upload",
+            headers=headers,
+            files={"file": (filename, content, content_type)},
+        )
+        assert uploaded.status_code == 201, uploaded.text
+        dataset = uploaded.json()
+        assert dataset["row_count"] == 3
+        analysis = client.post(
+            f"/api/v1/projects/{project_id}/datasets/{dataset['id']}/analysis",
+            headers=headers,
+            json={"max_rows": 100},
+        )
+        assert analysis.status_code == 201, analysis.text
+        result = analysis.json()["result"]
+        assert result["source_format"] == source_format
+        assert result["numeric_summary"][0]["mean"] == 2.0
+
+
+def test_dataset_upload_creates_version_lineage_and_provenance(monkeypatch, tmp_path):
+    monkeypatch.setattr(store.settings, "database_url", f"sqlite:///{tmp_path}/dataset-lineage.db")
+    monkeypatch.setattr(store.settings, "storage_dir", str(tmp_path / "storage"))
+    store.init_db()
+    headers = register_and_login()
+    project = client.post("/api/v1/projects", headers=headers, json={"name": "Dataset lineage"})
+    project_id = project.json()["id"]
+
+    first = client.post(
+        f"/api/v1/projects/{project_id}/datasets/upload",
+        headers=headers,
+        data={"source_url": "https://example.org/dataset-v1", "license": "CC BY 4.0"},
+        files={"file": ("benchmark.csv", b"score,system\n1,A\n2,B\n", "text/csv")},
+    )
+    assert first.status_code == 201, first.text
+    first_data = first.json()
+    assert first_data["version"] == 1
+    assert first_data["parent_dataset_id"] is None
+    assert first_data["license"] == "CC BY 4.0"
+
+    second = client.post(
+        f"/api/v1/projects/{project_id}/datasets/upload",
+        headers=headers,
+        data={"source_url": "https://example.org/dataset-v2", "license": "CC BY 4.0"},
+        files={"file": ("benchmark.csv", b"score,system,split\n1,A,train\n2,B,test\n3,C,validation\n", "text/csv")},
+    )
+    assert second.status_code == 201, second.text
+    second_data = second.json()
+    assert second_data["version"] == 2
+    assert second_data["dataset_group_id"] == first_data["dataset_group_id"]
+    assert second_data["parent_dataset_id"] == first_data["id"]
+    drift = client.get(f"/api/v1/projects/{project_id}/datasets/{second_data['id']}/schema-drift", headers=headers)
+    assert drift.status_code == 200, drift.text
+    assert any(item["column"] == "split" and item["change"] == "added" for item in drift.json()["changes"])
+    card = client.get(f"/api/v1/projects/{project_id}/datasets/{second_data['id']}/data-card", headers=headers)
+    assert card.status_code == 200, card.text
+    assert card.json()["sha256"] == second_data["sha256"]
+    assert card.json()["license"] == "CC BY 4.0"

@@ -25,7 +25,7 @@ The system must preserve provenance, expose uncertainty, distinguish source-repo
 - Retrieval: lexical baseline plus semantic/vector and hybrid retrieval; pgvector is the intended vector store.
 - Cache/queue primitives: Redis.
 - Object storage: S3-compatible storage, MinIO for local development.
-- Workflow orchestration: LangGraph behind a domain service boundary, with durable checkpoints and explicit human approval.
+- Workflow orchestration: LangGraph behind a domain service boundary, with durable checkpoints, autonomous retries, bounded execution budgets, and final-submission-only researcher approval by default.
 - Academic integrations: provider adapters for Crossref, OpenAlex, and additional scholarly indexes.
 - AI integration: provider abstraction, structured outputs, bounded calls, prompt-injection defenses, and recorded provider/model/config provenance.
 - Quality: pytest, Ruff, frontend type/build/test checks, Docker Compose integration, API/E2E tests.
@@ -43,7 +43,7 @@ Projects and memberships scope every research resource. Papers and provider reco
 - Protect authentication endpoints with shared rate limiting and secure password/token handling.
 - Bound upload size, parsing work, provider calls, model tokens, workflow steps, and analysis runtime.
 - Keep secrets out of source control and logs.
-- Require researcher approval for inclusion/exclusion decisions, generated synthesis, code execution, and final publication.
+- Fully autonomous default: do not pause for intermediate researcher approvals; require explicit researcher approval only for the completed final submission package. Preserve optional supervised-mode approvals.
 - Validate citations and exact evidence quotes against stored source passages.
 - Keep AI-generated results labeled as candidates until reviewed.
 
@@ -54,3 +54,12 @@ A complete ResearchOS release must pass the functional acceptance criteria in `d
 ## Current verified state
 
 See `TASK_EXECUTION.md` for the dated repository audit, completion estimate, CI references, and active task queue. Do not infer feature availability from a separate unmerged pull request.
+
+
+## Fully autonomous execution target (2026-12-28)
+
+The product default is fully autonomous execution: a user supplies a topic, question, dataset, or materials; ResearchOS independently chooses a defensible research direction and carries out literature discovery, methodology design, data preparation, bounded experiments, iterative validation, evidence synthesis, manuscript drafting, and publication preparation. The user approves only the final submission package.
+
+This does not waive ethics approval, consent, privacy/legal permissions, licensing, institutional access, or other required external authorizations. The system must stop rather than fabricate missing evidence or exceed configured budgets. See `backend/app/autonomy_policy.py` and `docs/AUTONOMOUS_RESEARCH_ROADMAP.md`.
+
+The policy primitives are not evidence that the full pipeline is implemented. Existing milestone-gated API/workflow code and literature-only worker must be migrated in subsequent implementation increments; do not claim full autonomy until the end-to-end acceptance suite passes.

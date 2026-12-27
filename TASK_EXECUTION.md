@@ -76,3 +76,81 @@ Do not increase the percentage for scaffolding alone. Re-score only when accepta
 - External papers, PDFs, datasets, and model outputs are untrusted input.
 - Researcher approval is mandatory for scientific interpretations, screening decisions, generated synthesis, code execution, and final manuscripts.
 - Do not claim 100% until every PRD acceptance criterion has implementation evidence and passing automated/manual verification.
+
+
+## R6–R8 implementation update (2026-12-27)
+
+- R6: synthesis incorporates project claims and researcher-entered evidence relations; mixed/contradictory evidence is flagged with evidence chunk IDs.
+- R7: G5-gated publication ZIP export includes manuscript formats, BibTeX, source register, integrity report, checklist and SHA-256 manifest; it requests G6 approval and never submits externally.
+- R8: Podman Containerfiles/Compose, non-root application containers, database/Redis readiness checks and Podman CI builds added.
+- Remaining acceptance gaps: semantic vector retrieval, rich citation templates, figure/table authoring, journal-specific reporting validation, sandbox isolation, object storage, backup/restore drills, monitoring, threat-model validation, load tests, browser E2E and accessibility.
+
+
+## R6–R7 manuscript and workflow repair (2026-12-28)
+
+- Replaced protocol-only synthesis with a structured candidate manuscript containing abstract, index terms, introduction, related-work inventory, methods, dataset quality, experiment setup, recorded results, discussion prompts, limitations, conclusion, declarations, references and evidence traceability.
+- Added versioned IEEE, ACM, Springer Nature, Elsevier, APA 7, Vancouver, PRISMA 2020, STROBE and generic manuscript profiles.
+- Added IEEEtran conference LaTeX export and two-column IEEE-style PDF export; DOCX and generic exports use the same revisioned source.
+- Added manuscript G5 approval requests for exact revision/version/hash, including revised manuscripts; export and packaging can select the same template profile.
+- Added duplicate-row group and identical-feature/conflicting-target diagnostics. Duplicate rows are not silently deleted.
+- Added workflow worker to Podman Compose and active workflow polling in the frontend.
+- Verification is pending the branch CI run and a fresh local Podman E2E test. No journal-compliance certification or scientific validity claim is made by selecting a format profile.
+
+
+- Added structured result tables to manuscript sections and DOCX/LaTeX/PDF renderers; APA author-date bibliography labels now follow the selected citation style.
+- Evidence passage extraction now caps candidate count and includes a labelled general fallback for long passages when the pattern dictionary finds no match; candidate status remains unreviewed.
+
+
+## Fully autonomous P0–P8 execution update (2026-12-28)
+
+User-selected operating mode: **fully autonomous**. The researcher supplies a topic, question, dataset, or research materials. ResearchOS is expected to select the research direction, conduct the complete research lifecycle, iterate and validate findings, prepare the manuscript and submission package, and request researcher approval only for the final submission.
+
+### Implemented in this increment
+- Added `backend/app/autonomy_policy.py` with typed action classes, execution limits, and fail-closed authorization decisions.
+- Reversible research tasks and resource-bounded execution are allowed autonomously without intermediate approval.
+- Regulated/external actions require their own legal, ethics, privacy, licensing, or account authorization.
+- Final external submission requires explicit researcher approval.
+- Integrity blockers and budget overruns deny execution.
+- Added `backend/tests/test_autonomy_policy.py` covering these policy boundaries.
+- Updated the autonomous roadmap and project context to record the new operating mode.
+
+### Remaining P0–P8 implementation gaps — NOT COMPLETE
+- P0 orchestration: migrate existing literature-only worker to a durable, resumable end-to-end research graph with stage adapters, run budgets, retries, cancellation, and recovery.
+- P1 literature/novelty: full-text acquisition where licensed, semantic/hybrid retrieval, source-quality and retraction checks, novelty evidence and dual-review conflict handling.
+- P2 data: repository discovery, license-aware acquisition, dataset cards, versioning and domain-specific validation.
+- P3 methodology: discipline-specific study design, hypothesis generation, protocol selection and power/sample-size planning.
+- P4 experiments: isolated execution, code generation/review, broader methods, experiment search/iteration and resource telemetry.
+- P5 validation: independent statistical review, robustness/sensitivity, multiple-testing controls, uncertainty, reproducibility and failure reporting.
+- P6 scientific review: typed claim-evidence graph, contradiction/unsupported-claim detection, source-grounded synthesis and independent review agents.
+- P7 publication: venue-specific current requirements, reporting checklists, citation/figure/table validation, declarations, rendered-artifact QA and final-only approval.
+- P8 operations: threat model, prompt-injection defenses, sandbox security, secrets, object storage, backups/restore, monitoring, load/recovery, accessibility and full browser E2E.
+- Frontend: expose autonomous run creation, live stage/progress, budgets, pause/cancel, blockers, audit trail, review findings and final submission approval.
+- Existing milestone approval endpoints and literature worker still enforce supervised behavior. They have not yet been converted to the fully autonomous path.
+
+### Verification
+- The new policy tests were added but have not been executed in this GitHub connector session.
+- GitHub Actions on the updated `Development` branch must pass backend tests, Ruff, frontend build, container builds, Compose validation and integration tests before this increment is considered verified.
+- Do not mark P0–P8 complete or claim ResearchOS can already autonomously produce submission-ready papers. This commit establishes the selected policy and acceptance direction; the actual end-to-end engine remains implementation work.
+
+### Working rules
+- Continue directly on `Development`; do not create branches or modify `main`.
+- Keep final external submission researcher-controlled.
+- Never bypass external ethics/legal/privacy/licensing authorization.
+- Never fabricate novelty, evidence, data, experiments, results or citations.
+
+
+### P0 orchestration contract increment (2026-12-28)
+- Added `backend/app/autonomous_orchestrator.py`: typed P0–P8 stage contracts, ordered progression, required-artifact checks, blocked/resume handling, and final-submission-only approval state.
+- Added `backend/tests/test_autonomous_orchestrator.py`: covers all-stage progression without intermediate approval, missing artifacts, out-of-order execution, blockers/resume, and final approval.
+- This is a tested-by-design orchestration contract, not yet wired to the durable database worker or API. P0 remains **partial** until run persistence, worker dispatch, stage adapters, budget enforcement, cancellation/recovery and UI integration are connected.
+- Latest GitHub Actions run for commit `869710f` is pending: https://github.com/Asadullah-shz/ResearchOS/actions/runs/52170620562. Do not report tests as passed until the run completes successfully.
+
+
+### Manuscript readiness gate increment (2026-12-28)
+- Added a fail-closed structural/provenance readiness evaluator. It blocks absent core sections, verifiable references, claim-evidence links, dataset provenance, completed experiment results, unresolved ethics status, and venue-required sections.
+- Added project-scoped read-only endpoint: `GET /api/v1/projects/{project_id}/manuscripts/{manuscript_id}/readiness`.
+- The endpoint uses persisted project papers, evidence links, dataset records, and actual experiment runs. Ethics is deliberately reported unresolved because the current data model does not persist a reviewed ethics determination.
+- A successful result means only **ready for human scientific review**; the gate explicitly never certifies scientific validity, novelty, ethical compliance, or acceptance.
+- Added unit tests for complete inputs, missing evidence/provenance/ethics, and empty manuscripts.
+- Integration gaps remain: ethics/declarations need a reviewed first-class record; dataset selection must be tied exactly to each run's dataset hash; venue requirements need current source-backed profiles; the new endpoint needs frontend exposure and end-to-end tests.
+- CI for the recent readiness test commit `815a897` failed. GitHub's job-log endpoint returned no retained log, so the failure cause is not established. Treat CI as red until rerun and verified.

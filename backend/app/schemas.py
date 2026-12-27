@@ -38,7 +38,7 @@ class PaperResponse(PaperCreate):
 
 
 class AcademicPaperResponse(BaseModel):
-    provider: Literal["crossref", "openalex"]
+    provider: Literal["crossref", "openalex", "arxiv", "europe_pmc"]
     provider_id: str
     title: str
     authors: list[str] = Field(default_factory=list)
@@ -175,7 +175,7 @@ class ProjectMemberResponse(BaseModel):
 
 class LiteratureReviewRequest(BaseModel):
     query: str = Field(min_length=3, max_length=300)
-    provider: Literal["crossref", "openalex"] = "crossref"
+    provider: Literal["crossref", "openalex", "arxiv", "europe_pmc"] = "crossref"
     page: int = Field(default=1, ge=1, le=100)
     per_page: int = Field(default=20, ge=1, le=20)
 
@@ -184,7 +184,7 @@ class LiteratureReviewResponse(BaseModel):
     id: str
     project_id: str
     query: str
-    provider: Literal["crossref", "openalex"]
+    provider: Literal["crossref", "openalex", "arxiv", "europe_pmc"]
     status: Literal["candidate_unreviewed"]
     summary: dict
     candidates: list[dict]
@@ -195,6 +195,12 @@ class LiteratureReviewResponse(BaseModel):
 class DatasetResponse(BaseModel):
     id: str
     project_id: str
+    dataset_group_id: str
+    version: int = Field(ge=1)
+    parent_dataset_id: str | None = None
+    source_url: str | None = None
+    license: str | None = None
+    provenance: dict = Field(default_factory=dict)
     filename: str
     sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
     byte_size: int = Field(gt=0)
@@ -217,11 +223,26 @@ class DatasetAnalysisResponse(BaseModel):
     created_at: datetime
 
 
+class ManuscriptTable(BaseModel):
+    caption: str = Field(min_length=1, max_length=500)
+    columns: list[str] = Field(min_length=1, max_length=20)
+    rows: list[list[str]] = Field(default_factory=list, max_length=500)
+    note: str = Field(default="", max_length=2000)
+
+
+class ManuscriptFigure(BaseModel):
+    path: str = Field(min_length=1, max_length=1000)
+    caption: str = Field(min_length=1, max_length=500)
+    note: str = Field(default="", max_length=2000)
+
+
 class ManuscriptSectionInput(BaseModel):
     heading: str = Field(min_length=1, max_length=250)
     body: str = Field(default="", max_length=50000)
     order: int = Field(default=0, ge=0, le=500)
     citations: list[str] = Field(default_factory=list, max_length=100)
+    tables: list[ManuscriptTable] = Field(default_factory=list, max_length=20)
+    figures: list[ManuscriptFigure] = Field(default_factory=list, max_length=20)
 
 
 class ManuscriptCreate(BaseModel):
@@ -248,6 +269,7 @@ class ManuscriptResponse(BaseModel):
 class ManuscriptExportRequest(BaseModel):
     format: Literal["docx", "latex", "pdf"]
     expected_version: int = Field(ge=1)
+    template_id: Literal["generic_academic_v1", "ieee_conference_v1", "acm_article_v1", "springer_journal_v1", "elsevier_journal_v1", "apa7_manuscript_v1", "vancouver_biomedical_v1", "prisma_2020_v1", "strobe_v4_v1"] = "ieee_conference_v1"
 
 
 class ResearchPlanCreate(BaseModel):
@@ -275,7 +297,7 @@ class ResearchPlanResponse(BaseModel):
 
 class ApprovalRequestCreate(BaseModel):
     milestone: Literal["protocol", "evidence_base", "dataset_methods", "experiment_execution", "findings", "manuscript", "publication"]
-    artifact_type: Literal["research_plan", "dataset", "analysis", "manuscript", "workflow"]
+    artifact_type: Literal["research_plan", "dataset", "analysis", "experiment", "manuscript", "workflow"]
     artifact_id: str = Field(min_length=1, max_length=100)
     artifact_version: int = Field(ge=1)
     artifact_sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
@@ -302,3 +324,99 @@ class ApprovalResponse(BaseModel):
     rationale: str
     created_at: datetime
     decided_at: datetime | None = None
+
+
+class ResearchWorkflowCreate(BaseModel):
+    plan_id: str = Field(min_length=1, max_length=100)
+    plan_version: int = Field(ge=1)
+    query: str = Field(default="", max_length=300)
+    provider: Literal["crossref", "openalex", "arxiv", "europe_pmc"] = "crossref"
+
+
+class ResearchWorkflowDecision(BaseModel):
+    decision: Literal["approved", "changes_requested", "rejected"]
+    rationale: str = Field(default="", max_length=4000)
+
+
+class LiteratureScreeningDecision(BaseModel):
+    decision: Literal["included", "excluded", "uncertain"]
+    rationale: str = Field(default="", max_length=4000)
+
+
+class LiteratureSourceQualityRequest(BaseModel):
+    title: str = Field(default="", max_length=2000)
+    authors: list[str] = Field(default_factory=list, max_length=100)
+    year: int | None = Field(default=None, ge=1400, le=2200)
+    doi: str | None = Field(default=None, max_length=255)
+    abstract: str = Field(default="", max_length=30000)
+    source_url: str | None = Field(default=None, max_length=2000)
+
+
+class DatasetValidationRequest(BaseModel):
+    max_rows: int = Field(default=100000, ge=1, le=100000)
+    target_column: str | None = Field(default=None, max_length=200)
+
+
+class DatasetSplitRequest(BaseModel):
+    seed: int = Field(default=42, ge=0, le=2_147_483_647)
+    train_fraction: float = Field(default=0.7, gt=0, lt=1)
+    validation_fraction: float = Field(default=0.15, gt=0, lt=1)
+    test_fraction: float = Field(default=0.15, gt=0, lt=1)
+    strategy: Literal["random", "stratified", "group", "temporal"] = "random"
+    group_column: str | None = Field(default=None, max_length=200)
+    time_column: str | None = Field(default=None, max_length=200)
+    target_column: str | None = Field(default=None, max_length=200)
+    feature_columns: list[str] = Field(default_factory=list, max_length=200)
+    max_rows: int = Field(default=100000, ge=3, le=100000)
+
+
+class ExperimentCreate(BaseModel):
+    name: str = Field(min_length=3, max_length=250)
+    dataset_id: str = Field(min_length=1, max_length=100)
+    research_plan_id: str = Field(min_length=1, max_length=100)
+    research_plan_version: int = Field(ge=1)
+    experiment_type: Literal["independent_t_test", "paired_t_test", "mann_whitney_u", "pearson_correlation", "spearman_correlation", "chi_square", "classification_baseline", "regression_baseline"]
+    outcome_column: str | None = Field(default=None, max_length=200)
+    group_column: str | None = Field(default=None, max_length=200)
+    first_column: str | None = Field(default=None, max_length=200)
+    second_column: str | None = Field(default=None, max_length=200)
+    feature_columns: list[str] = Field(default_factory=list, max_length=200)
+    target_column: str | None = Field(default=None, max_length=200)
+    split_sha256: str | None = Field(default=None, pattern=r"^[a-fA-F0-9]{64}$")
+    seed: int = Field(default=42, ge=0, le=2_147_483_647)
+    parameters: dict = Field(default_factory=dict)
+
+
+class ExperimentResponse(BaseModel):
+    id: str
+    project_id: str
+    dataset_id: str
+    dataset_sha256: str
+    config: dict
+    config_sha256: str
+    status: Literal["awaiting_approval", "approved", "running", "completed", "failed"]
+    created_by: str
+    created_at: datetime
+
+
+class ExperimentRunResponse(BaseModel):
+    id: str
+    project_id: str
+    experiment_id: str
+    status: Literal["completed", "failed"]
+    result: dict
+    manifest: dict
+    created_at: datetime
+
+
+class ManuscriptSynthesisRequest(BaseModel):
+    research_plan_id: str = Field(min_length=1, max_length=100)
+    research_plan_version: int = Field(ge=1)
+    experiment_ids: list[str] = Field(default_factory=list, max_length=50)
+    title: str | None = Field(default=None, min_length=3, max_length=300)
+
+
+class PublicationPackageRequest(BaseModel):
+    expected_version: int = Field(ge=1)
+    target_name: Literal["generic_academic_v1", "ieee_conference_v1", "acm_article_v1", "springer_journal_v1", "elsevier_journal_v1", "apa7_manuscript_v1", "vancouver_biomedical_v1", "prisma_2020_v1", "strobe_v4_v1"] = "ieee_conference_v1"
+    include_formats: list[Literal["docx", "latex", "pdf"]] = Field(default_factory=lambda: ["docx", "latex", "pdf"], min_length=1, max_length=3)
