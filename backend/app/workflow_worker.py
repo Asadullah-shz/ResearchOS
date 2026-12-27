@@ -45,7 +45,7 @@ def process_one(worker_id: str) -> bool:
         except Exception as exc:  # Worker records failures; the API process remains healthy.
             message = f"{type(exc).__name__}: {exc}"
             terminal = run["attempt"] >= run["max_attempts"]
-            updated = update_run(
+            update_run(
                 workflow_id,
                 status="failed" if terminal else "queued",
                 last_error=message,
