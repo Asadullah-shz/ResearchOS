@@ -14,7 +14,6 @@ from uuid import uuid4
 from app import store
 from app.literature_workflow import run_literature_review
 from app.workflow_store import (
-    add_event,
     claim_next,
     get_checkpoint,
     save_checkpoint,
@@ -55,10 +54,10 @@ def process_one(worker_id: str) -> bool:
                 finished=terminal,
                 expected_status="running",
                 lease_owner=worker_id,
+                event_type="workflow_failed" if terminal else "workflow_retry_scheduled",
+                event_stage=run["current_stage"],
+                event_payload={"error": message, "attempt": run["attempt"], "max_attempts": run["max_attempts"]},
             )
-            if updated:
-                add_event(workflow_id, "workflow_failed" if terminal else "workflow_retry_scheduled",
-                          run["current_stage"], {"error": message, "attempt": run["attempt"], "max_attempts": run["max_attempts"]})
             logger.exception("Research workflow %s failed", workflow_id)
             return True
 
@@ -71,15 +70,10 @@ def process_one(worker_id: str) -> bool:
         clear_lease=True,
         expected_status="running",
         lease_owner=worker_id,
-    )
-    if not updated:
-        return True
-    add_event(
-        workflow_id,
-        "approval_required",
-        "literature_review_approval",
-        {"checkpoint_stage": "literature_discovery", "candidate_count": len(result.get("candidates", [])),
-         "notice": "Literature candidates are unreviewed; approve this discovery milestone before downstream synthesis."},
+        event_type="approval_required",
+        event_stage="literature_review_approval",
+        event_payload={"checkpoint_stage": "literature_discovery", "candidate_count": len(result.get("candidates", [])),
+                       "notice": "Literature candidates are unreviewed; approve this discovery milestone before downstream synthesis."},
     )
     return True
 
