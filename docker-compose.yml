@@ -20,7 +20,6 @@ services:
     container_name: researchos-redis
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
-      - researchos_redis:/data
       - researchos_redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -38,20 +37,16 @@ services:
     depends_on:
       redis:
         condition: service_healthy
-    environment:
-      DATABASE_URL: postgresql+psycopg://researchos:researchos-dev-only@postgres:5432/researchos
-      DATABASE_URL: sqlite:////data/researchos.db
-      AUTH_RATE_LIMIT_REDIS_URL: redis://redis:6379/0
-      STORAGE_DIR: /data/storage
-      ENVIRONMENT: development
-      REDIS_URL: redis://redis:6379/0
-    volumes:
-      - researchos_data:/data
-    depends_on:
-      redis:
-        condition: service_healthy
       postgres:
         condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://researchos:researchos-dev-only@postgres:5432/researchos
+      AUTH_RATE_LIMIT_REDIS_URL: redis://redis:6379/0
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_DIR: /data/storage
+      ENVIRONMENT: development
+    volumes:
+      - researchos_data:/data
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 20s
@@ -69,11 +64,11 @@ services:
     environment:
       VITE_API_URL: http://localhost:8000/api/v1
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
   researchos_data:
-  researchos_redis:
   researchos_postgres:
   researchos_redis_data:
