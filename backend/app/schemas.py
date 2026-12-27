@@ -38,7 +38,7 @@ class PaperResponse(PaperCreate):
 
 
 class AcademicPaperResponse(BaseModel):
-    provider: Literal["crossref", "openalex"]
+    provider: Literal["crossref", "openalex", "arxiv", "europe_pmc"]
     provider_id: str
     title: str
     authors: list[str] = Field(default_factory=list)
