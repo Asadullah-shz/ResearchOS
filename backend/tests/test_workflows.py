@@ -5,7 +5,7 @@ from app import store
 from app.auth import create_access_token
 from app.workflow_store import (
     claim_next, create_run, decide_run, get_run, get_checkpoint, list_events,
-    retry_run, save_checkpoint,
+    save_checkpoint,
 )
 from app.workflow_worker import process_one
 from app.main import app
@@ -100,9 +100,12 @@ def test_workflow_worker_retry_and_cancellation(monkeypatch):
     failed = get_run(project["id"], run["id"])
     assert failed["status"] == "queued"
     assert failed["attempt"] == 1
-    assert retry_run(project["id"], run["id"]) if False else True
-    # Automatic retry is already queued; after three attempts it becomes terminal.
+    # Advance the persisted backoff clock to exercise retries deterministically.
+    with store.connect() as db:
+        db.execute("UPDATE research_workflow_runs SET lease_expires_at=? WHERE id=?", ("2000-01-01T00:00:00+00:00", run["id"]))
     assert process_one("pytest-worker") is True
+    with store.connect() as db:
+        db.execute("UPDATE research_workflow_runs SET lease_expires_at=? WHERE id=?", ("2000-01-01T00:00:00+00:00", run["id"]))
     assert process_one("pytest-worker") is True
     failed = get_run(project["id"], run["id"])
     assert failed["status"] == "failed"
