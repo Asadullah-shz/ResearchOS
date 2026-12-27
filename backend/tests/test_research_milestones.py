@@ -91,8 +91,9 @@ def test_dataset_integrity_and_deterministic_split(tmp_path):
     grouped = make_split(str(path), schema, seed=19, train_fraction=.7, validation_fraction=.15,
                          test_fraction=.15, strategy="group", group_column="group",
                          target_column="target", feature_columns=["x"])
+    rows_with_duplicate = rows + [rows[0]]
     groups_by_partition = {
-        name: {rows[index]["group"] for index in indices}
+        name: {rows_with_duplicate[index]["group"] for index in indices}
         for name, indices in grouped["row_indices"].items()
     }
     assert not (groups_by_partition["train"] & groups_by_partition["validation"])
