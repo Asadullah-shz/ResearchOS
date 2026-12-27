@@ -63,3 +63,28 @@ def test_apa_latex_uses_article_class(tmp_path):
     text = path.read_text(encoding="utf-8")
     assert r"\documentclass[12pt]{article}" in text
     assert r"\bibitem[A. Author (2025)]{ref1}" in text
+
+
+def test_pdf_renders_markdown_without_leaking_syntax(tmp_path):
+    manuscript, papers = sample()
+    manuscript["sections"][2]["body"] = (
+        "### Reproducibility checks\n\n"
+        "The **primary analysis** used " + chr(96) + "RandomForestRegressor" + chr(96) + ".\n\n"
+        "- Dataset integrity was reviewed.\n"
+        "- The held-out test split was retained.\n\n"
+        "1. Fit the baseline model.\n"
+        "2. Evaluate test metrics."
+    )
+    path = export_manuscript(manuscript, papers, "pdf", str(tmp_path / "markdown.pdf"))
+    document = fitz.open(path)
+    text = "\n".join(page.get_text() for page in document)
+    document.close()
+
+    assert "Reproducibility checks" in text
+    assert "primary analysis" in text
+    assert "RandomForestRegressor" in text
+    assert "Dataset integrity was reviewed." in text
+    assert "Evaluate test metrics." in text
+    assert "###" not in text
+    assert "**" not in text
+    assert chr(96) not in text
