@@ -668,6 +668,30 @@ export default function App() {
     finally { setBusy(false); }
   }
 
+  async function exportPublicationPackage() {
+    if (!manuscript) return;
+    setBusy(true); setError("");
+    try {
+      const response = await fetch(API_BASE + "/projects/" + projectId + "/manuscripts/" + manuscript.id + "/publication-package", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ expected_version: manuscript.version, target_name: "generic", include_formats: ["docx", "latex", "pdf"] }),
+      });
+      if (!response.ok) {
+        let message = "Publication package failed: " + response.status;
+        try { const payload = await response.json(); message = typeof payload.detail === "string" ? payload.detail : JSON.stringify(payload.detail ?? payload); } catch { /* retain status */ }
+        throw new Error(message);
+      }
+      const approvalId = response.headers.get("X-ResearchOS-Publication-Approval") || "created";
+      const url = URL.createObjectURL(await response.blob());
+      const anchor = document.createElement("a");
+      anchor.href = url; anchor.download = "researchos-submission-v" + manuscript.version + ".zip"; anchor.click();
+      URL.revokeObjectURL(url);
+      setNotice("Submission package generated. G6 publication approval request: " + approvalId + ". External submission is not performed.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Publication package failed"); }
+    finally { setBusy(false); }
+  }
+
   function signOut() {
     sessionStorage.removeItem("researchos_token"); setToken(""); setProjects([]); setProjectId("");
   }
@@ -877,7 +901,7 @@ export default function App() {
           <div className="citation-picker"><h3>Link project papers to this section</h3><p className="tiny muted">Select saved papers to include in the section bibliography.</p>
             {savedPapers.length ? savedPapers.map((paper) => <label className="citation-option" key={paper.id}><input type="checkbox" checked={selectedCitationIds.includes(paper.id)} onChange={(event) => setSelectedCitationIds((current) => event.target.checked ? [...current, paper.id] : current.filter((id) => id !== paper.id))} /><span><strong>{paper.title}</strong><small>{paper.authors.join(", ")} · {paper.year || "Year n/a"}</small></span></label>) : <p className="tiny muted">No saved papers yet. Search and save papers in the Literature tab.</p>}
           </div>
-          {manuscript && <div className="export-panel"><div><strong>Version {manuscript.version}</strong><p className="tiny muted">{manuscript.sections.length} sections saved</p></div><div className="export-buttons"><button className="secondary" onClick={() => exportManuscript("docx")}>DOCX</button><button className="secondary" onClick={() => exportManuscript("latex")}>LaTeX</button><button className="secondary" onClick={() => exportManuscript("pdf")}>PDF</button><button className="secondary" onClick={async () => { const result = await api<typeof integrity>("/projects/" + projectId + "/manuscripts/" + manuscript.id + "/integrity", token); setIntegrity(result); }}>Check citations</button></div></div>}
+          {manuscript && <div className="export-panel"><div><strong>Version {manuscript.version}</strong><p className="tiny muted">{manuscript.sections.length} sections saved</p></div><div className="export-buttons"><button className="secondary" onClick={() => exportManuscript("docx")}>DOCX</button><button className="secondary" onClick={() => exportManuscript("latex")}>LaTeX</button><button className="secondary" onClick={() => exportManuscript("pdf")}>PDF</button><button className="secondary" onClick={exportPublicationPackage} disabled={busy}>Build submission ZIP (G7)</button><button className="secondary" onClick={async () => { const result = await api<typeof integrity>("/projects/" + projectId + "/manuscripts/" + manuscript.id + "/integrity", token); setIntegrity(result); }}>Check citations</button></div></div>}
           {integrity && <div className={integrity.valid ? "info-note" : "alert error"}>{integrity.valid ? "All citation IDs resolve to project papers." : "Unknown citation IDs: " + integrity.unknown_citation_ids.join(", ")}{integrity.uncited_content_sections.length ? " Uncited sections: " + integrity.uncited_content_sections.join(", ") : ""}</div>}
           <div className="info-note">Citation ID checks do not prove that a source supports a statement.</div>
         </section>}
