@@ -118,6 +118,20 @@ def test_approved_baseline_experiment_is_reproducible_and_gated(monkeypatch, tmp
     headers = auth_headers()
     project = client.post("/api/v1/projects", headers=headers, json={"name": "R5 test"})
     project_id = project.json()["id"]
+    plan_response = client.post(
+        f"/api/v1/projects/{project_id}/research-plans", headers=headers,
+        json={"title": "Approved baseline protocol",
+              "research_question": "Can the baseline model classify the supplied observations?",
+              "objectives": ["Evaluate a deterministic baseline classifier"],
+              "hypotheses": ["The model will learn a measurable signal"],
+              "methodology": "Use a predeclared stratified train validation test split and a fixed-seed Random Forest baseline.",
+              "inclusion_criteria": ["Rows with complete target labels"],
+              "exclusion_criteria": ["Rows with missing target labels"]},
+    )
+    assert plan_response.status_code == 201, plan_response.text
+    plan = plan_response.json()
+    approve(headers, project_id, "research_plan", plan["id"], plan["version"], plan["content_sha256"],
+            "protocol", "Approve the exact experiment protocol version before dataset and methods work.")
 
     csv_rows = ["feature,group,target"]
     for index in range(90):
@@ -153,6 +167,7 @@ def test_approved_baseline_experiment_is_reproducible_and_gated(monkeypatch, tmp
     experiment = client.post(
         f"/api/v1/projects/{project_id}/experiments", headers=headers,
         json={"name": "Random forest baseline", "dataset_id": dataset["id"],
+              "research_plan_id": plan["id"], "research_plan_version": plan["version"],
               "experiment_type": "classification_baseline", "feature_columns": ["feature", "group"],
               "target_column": "target", "split_sha256": split_record["result"]["split_sha256"], "seed": 42},
     )
