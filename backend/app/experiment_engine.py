@@ -61,6 +61,8 @@ def _run_statistical(config: dict, rows: list[dict]) -> dict:
             cohens_d = effect / math.sqrt(variance) if variance > 0 else None
             var_a, var_b = stats.tvar(groups[0]), stats.tvar(groups[1])
             term_a, term_b = var_a / len(groups[0]), var_b / len(groups[1])
+            if term_a + term_b <= 0:
+                raise ValueError("The outcome has zero variance in both groups; a t-test is undefined")
             standard_error = math.sqrt(term_a + term_b)
             degrees = (term_a + term_b) ** 2 / ((term_a ** 2 / (len(groups[0])-1)) + (term_b ** 2 / (len(groups[1])-1)))
             critical = float(stats.t.ppf(1 - alpha / 2, degrees))
@@ -93,6 +95,8 @@ def _run_statistical(config: dict, rows: list[dict]) -> dict:
         test = stats.ttest_rel(left, right)
         differences = [a-b for a,b in pairs]
         sd = stats.tstd(differences)
+        if not sd or not math.isfinite(float(sd)):
+            raise ValueError("Paired differences have zero or undefined variance; a paired t-test is undefined")
         mean_difference = float(stats.tmean(differences))
         effect = mean_difference / sd if sd else None
         standard_error = float(sd / math.sqrt(len(differences))) if sd else 0.0
@@ -120,13 +124,15 @@ def _run_statistical(config: dict, rows: list[dict]) -> dict:
         pvalue = float(test.pvalue)
         coefficient = float(test.statistic)
         confidence_interval = None
-        if method == "pearson_correlation":
+        if method == "pearson_correlation" and len(pairs) > 3:
             clipped = min(max(coefficient, -0.999999999), 0.999999999)
             z_value = math.atanh(clipped)
             standard_error = 1 / math.sqrt(len(pairs) - 3)
             critical = float(stats.norm.ppf(1 - alpha / 2))
             confidence_interval = [math.tanh(z_value - critical * standard_error),
                                   math.tanh(z_value + critical * standard_error)]
+        if not math.isfinite(pvalue) or not math.isfinite(coefficient):
+            raise ValueError("Correlation is undefined for constant or non-finite input columns")
         return {"method": method, "test_name": "Pearson correlation" if method == "pearson_correlation" else "Spearman rank correlation",
                 "n": len(pairs), "coefficient": coefficient,
                 "p_value": pvalue, "requested_alpha": requested_alpha, "effective_alpha": alpha,
