@@ -34,10 +34,14 @@ def manuscript_readiness(project_id: str, manuscript_id: str):
         runs.extend(store.list_experiment_runs(project_id, experiment["id"]))
 
     datasets = store.list_datasets(project_id)
-    used_dataset_ids = {run.get("manifest", {}).get("dataset_id") for run in runs}
+    used_dataset_hashes = {
+        run.get("manifest", {}).get("dataset_sha256")
+        for run in runs
+        if run.get("manifest", {}).get("dataset_sha256")
+    }
     selected_dataset = next(
-        (item for item in datasets if item["id"] in used_dataset_ids),
-        datasets[0] if datasets else None,
+        (item for item in datasets if item.get("sha256") in used_dataset_hashes),
+        None,
     )
     dataset_manifest = None
     if selected_dataset:
