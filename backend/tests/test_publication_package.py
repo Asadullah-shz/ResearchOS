@@ -28,3 +28,29 @@ def test_publication_bundle_contains_sources_checklist_and_checksums(tmp_path):
         assert checklist["template"]["id"] == "generic_academic_v1"
         assert checklist["template"]["version"] == "1.0.0"
     assert manifest["manuscript_version"] == 3
+
+
+def test_ieee_publication_package_contains_ieee_latex_and_profile_checklist(tmp_path):
+    manuscript = {
+        "id": "manuscript-ieee", "project_id": "project-1", "title": "IEEE Test",
+        "version": 1, "sections": [
+            {"heading": "Abstract", "body": "A test abstract.", "order": 1, "citations": []},
+            {"heading": "I. Introduction", "body": "A test introduction.", "order": 2, "citations": []},
+            {"heading": "II. Related Work", "body": "Prior work.", "order": 2, "citations": []},
+            {"heading": "Index Terms", "body": "research; reproducibility", "order": 3, "citations": []},
+            {"heading": "III. Materials and Methods", "body": "Methods.", "order": 4, "citations": []},
+            {"heading": "VI. Results", "body": "Results.", "order": 5, "citations": []},
+            {"heading": "VII. Discussion", "body": "Discussion.", "order": 6, "citations": []},
+            {"heading": "IX. Conclusion", "body": "Conclusion.", "order": 7, "citations": []},
+            {"heading": "References", "body": "References.", "order": 8, "citations": []},
+        ],
+    }
+    package_path, _ = build_publication_package(
+        manuscript, [], ["latex"], "ieee_conference_v1", str(tmp_path), [], FakeStore()
+    )
+    with zipfile.ZipFile(package_path) as archive:
+        latex = archive.read("manuscript.latex").decode()
+        checklist = json.loads(archive.read("submission-checklist.json"))
+    assert r"\documentclass[conference]{IEEEtran}" in latex
+    assert checklist["template"]["id"] == "ieee_conference_v1"
+    assert checklist["missing_required_sections"] == []

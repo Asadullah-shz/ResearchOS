@@ -185,3 +185,21 @@ The existing MVP already provides authentication/project membership, Crossref/Op
 - R7: added a publication-package endpoint gated on G5 approval for the exact manuscript version and content hash. The ZIP contains selected DOCX/LaTeX/PDF outputs, BibTeX, source register, integrity report, submission checklist, package README and SHA-256 manifest. It creates a G6 publication approval request; no external submission is performed.
 - R8: added Podman-native Containerfiles and Podman Compose configuration, non-root runtime for application containers, and liveness/readiness endpoints that check PostgreSQL/SQLite and Redis connectivity.
 - R8 remains incomplete pending security threat-model verification, sandbox isolation, secret rotation, backup/restore drills, object storage, monitoring/alerting, load/recovery testing, accessibility and browser E2E coverage.
+
+
+## R6–R7 manuscript synthesis and formatting hardening
+
+The current implementation now generates a structured candidate manuscript with abstract, index terms, introduction, related work inventory, materials and methods, dataset quality, experimental setup, recorded results, discussion prompts, limitations, conclusion, declarations, references and evidence traceability. Sections distinguish metadata-only source records from researcher-reviewed passage evidence. Interpretation and novelty claims remain researcher responsibilities.
+
+Versioned format profiles include IEEE conference, ACM article, Springer Nature journal, Elsevier journal, APA 7, Vancouver, PRISMA 2020, STROBE and generic academic. IEEE LaTeX uses the IEEEtran conference class; PDF uses a two-column conference layout; exports preserve numbered citation references. These profiles are starting templates only; target venue instructions and current versions must be checked.
+
+A researcher can request a fresh G5 findings approval for a revised manuscript. The approval is bound to the exact revision version and SHA-256 content hash. Publication package creation remains blocked until that exact version is approved.
+
+## Workflow worker deployment
+
+Podman Compose includes a separate worker service running `python -m app.workflow_worker --poll-seconds 3`. The frontend polls active workflow state and events while a workflow is queued or running, so progress is not left at a stale initial 0% state. The worker waits for the API readiness check before processing jobs.
+
+
+### R6 structured result tables and evidence extraction fallback
+
+Completed experiment metrics are emitted as structured manuscript tables and rendered in DOCX, IEEE LaTeX and PDF exports. Tables retain the exact recorded split counts and metrics; the system does not invent missing values. Passage extraction retains pattern-specific categories and now provides a clearly marked general-candidate fallback for sufficiently long sentences when a PDF's terminology does not match the heuristics. All candidates remain unreviewed until a researcher assesses them.

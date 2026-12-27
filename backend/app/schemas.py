@@ -223,11 +223,19 @@ class DatasetAnalysisResponse(BaseModel):
     created_at: datetime
 
 
+class ManuscriptTable(BaseModel):
+    caption: str = Field(min_length=1, max_length=500)
+    columns: list[str] = Field(min_length=1, max_length=20)
+    rows: list[list[str]] = Field(default_factory=list, max_length=500)
+    note: str = Field(default="", max_length=2000)
+
+
 class ManuscriptSectionInput(BaseModel):
     heading: str = Field(min_length=1, max_length=250)
     body: str = Field(default="", max_length=50000)
     order: int = Field(default=0, ge=0, le=500)
     citations: list[str] = Field(default_factory=list, max_length=100)
+    tables: list[ManuscriptTable] = Field(default_factory=list, max_length=20)
 
 
 class ManuscriptCreate(BaseModel):
@@ -254,6 +262,7 @@ class ManuscriptResponse(BaseModel):
 class ManuscriptExportRequest(BaseModel):
     format: Literal["docx", "latex", "pdf"]
     expected_version: int = Field(ge=1)
+    template_id: Literal["generic_academic_v1", "ieee_conference_v1", "acm_article_v1", "springer_journal_v1", "elsevier_journal_v1", "apa7_manuscript_v1", "vancouver_biomedical_v1", "prisma_2020_v1", "strobe_v4_v1"] = "ieee_conference_v1"
 
 
 class ResearchPlanCreate(BaseModel):
@@ -338,6 +347,7 @@ class LiteratureSourceQualityRequest(BaseModel):
 
 class DatasetValidationRequest(BaseModel):
     max_rows: int = Field(default=100000, ge=1, le=100000)
+    target_column: str | None = Field(default=None, max_length=200)
 
 
 class DatasetSplitRequest(BaseModel):
@@ -401,5 +411,5 @@ class ManuscriptSynthesisRequest(BaseModel):
 
 class PublicationPackageRequest(BaseModel):
     expected_version: int = Field(ge=1)
-    target_name: Literal["generic_academic_v1", "ieee_conference_v1", "apa7_manuscript_v1", "prisma_2020_v1", "strobe_v4_v1"] = "generic_academic_v1"
+    target_name: Literal["generic_academic_v1", "ieee_conference_v1", "acm_article_v1", "springer_journal_v1", "elsevier_journal_v1", "apa7_manuscript_v1", "vancouver_biomedical_v1", "prisma_2020_v1", "strobe_v4_v1"] = "ieee_conference_v1"
     include_formats: list[Literal["docx", "latex", "pdf"]] = Field(default_factory=lambda: ["docx", "latex", "pdf"], min_length=1, max_length=3)

@@ -9,7 +9,7 @@ from collections import Counter
 from app.dataset_analysis import _iter_rows
 
 
-def inspect_dataset(path: str, schema: dict, max_rows: int = 100_000) -> dict:
+def inspect_dataset(path: str, schema: dict, max_rows: int = 100_000, target_column: str | None = None) -> dict:
     rows = list(_iter_rows(__import__("pathlib").Path(path), max_rows))
     if not rows:
         raise ValueError("Dataset contains no readable rows")
@@ -19,6 +19,25 @@ def inspect_dataset(path: str, schema: dict, max_rows: int = 100_000) -> dict:
         for row in rows
     )
     duplicate_rows = sum(count - 1 for count in row_hashes.values() if count > 1)
+    duplicate_groups = sum(1 for count in row_hashes.values() if count > 1)
+    duplicate_multiplicity_max = max(row_hashes.values())
+    feature_duplicate_diagnostics = {"target_column": target_column, "feature_duplicate_group_count": 0,
+                                     "conflicting_target_group_count": 0, "same_target_duplicate_row_count": 0}
+    if target_column:
+        if target_column not in columns:
+            raise ValueError(f"Unknown target column for duplicate diagnostics: {target_column}")
+        feature_columns = [name for name in columns if name != target_column]
+        grouped_targets = {}
+        for row in rows:
+            key = hashlib.sha256(json.dumps({name: row.get(name) for name in feature_columns},
+                                            sort_keys=True, default=str, separators=(",", ":")).encode()).hexdigest()
+            grouped_targets.setdefault(key, []).append(str(row.get(target_column)))
+        repeated = [values for values in grouped_targets.values() if len(values) > 1]
+        feature_duplicate_diagnostics.update({
+            "feature_duplicate_group_count": len(repeated),
+            "conflicting_target_group_count": sum(1 for values in repeated if len(set(values)) > 1),
+            "same_target_duplicate_row_count": sum(len(values) - 1 for values in repeated if len(set(values)) == 1),
+        })
     missing = {name: sum(1 for row in rows if row.get(name) is None or str(row.get(name)).strip().casefold() in {"", "na", "n/a", "null", "none", "nan"}) for name in columns}
     constant_columns = []
     high_cardinality_columns = []
@@ -32,6 +51,9 @@ def inspect_dataset(path: str, schema: dict, max_rows: int = 100_000) -> dict:
         "status": "candidate_unreviewed",
         "rows_inspected": len(rows),
         "duplicate_row_count": duplicate_rows,
+        "duplicate_group_count": duplicate_groups,
+        "maximum_duplicate_multiplicity": duplicate_multiplicity_max,
+        "feature_duplicate_diagnostics": feature_duplicate_diagnostics,
         "duplicate_row_fraction": round(duplicate_rows / len(rows), 6),
         "missingness": {name: {"count": count, "fraction": round(count / len(rows), 6)} for name, count in missing.items()},
         "constant_columns": constant_columns,
@@ -39,6 +61,7 @@ def inspect_dataset(path: str, schema: dict, max_rows: int = 100_000) -> dict:
         "warnings": [
             "Possible identifier columns are heuristic flags, not proof of leakage.",
             "Duplicate rows may be legitimate repeated measurements; inspect study design before removal.",
+            "When a target column is supplied, identical predictor profiles with conflicting targets are separately flagged; do not deduplicate without a documented rule.",
             "This report does not infer causal validity or certify dataset fitness.",
         ],
     }

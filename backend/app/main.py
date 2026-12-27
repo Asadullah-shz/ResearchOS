@@ -256,7 +256,7 @@ def validate_dataset(project_id: str, dataset_id: str, data: DatasetValidationRe
     if not dataset:
         raise HTTPException(404, "Dataset not found")
     try:
-        result = inspect_dataset(dataset["file_path"], dataset["schema"], data.max_rows)
+        result = inspect_dataset(dataset["file_path"], dataset["schema"], data.max_rows, data.target_column)
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(422, str(exc)) from exc
     result.update({"report_type": "dataset_integrity", "dataset_id": dataset_id, "dataset_sha256": dataset["sha256"]})
@@ -487,7 +487,17 @@ def get_research_plan(project_id: str, plan_id: str, version: int | None = Query
 def request_milestone_approval(project_id: str, request: Request, data: ApprovalRequestCreate):
     if not store.get_project(project_id):
         raise HTTPException(404, "Project not found")
-    if data.artifact_type == "research_plan":
+    if data.artifact_type == "manuscript":
+        artifact = store.get_manuscript(project_id, data.artifact_id)
+        if not artifact:
+            raise HTTPException(404, "Manuscript not found")
+        if data.milestone != "findings":
+            raise HTTPException(422, "Manuscript approval requests through this endpoint are for the G5 findings milestone")
+        if artifact["version"] != data.artifact_version:
+            raise HTTPException(409, "Manuscript version does not match the selected artifact")
+        payload = {"title": artifact["title"], "sections": artifact["sections"]}
+        actual_hash = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    elif data.artifact_type == "research_plan":
         artifact = store.get_research_plan(project_id, data.artifact_id, data.artifact_version)
         actual_hash = artifact["content_sha256"] if artifact else None
         if not artifact:
@@ -574,7 +584,12 @@ def synthesize_manuscript(project_id: str, request: Request, data: ManuscriptSyn
     if selected_ids and len(completed) != len(selected_ids):
         raise HTTPException(409, "Only completed experiment runs can be included in synthesis")
     sections = build_evidence_grounded_sections(plan, papers, completed, store, project_id)
-    manuscript = store.create_manuscript(project_id, data.title or plan["content"]["title"], sections)
+    candidate_title = str(plan["content"].get("title") or "").strip()
+    if candidate_title.lower().endswith(" protocol"):
+        candidate_title = candidate_title[:-9].strip()
+    if candidate_title.casefold() in {"", "research", "study", "project"}:
+        candidate_title = plan["content"].get("research_question", "Research study").strip().rstrip("?")[:180]
+    manuscript = store.create_manuscript(project_id, data.title or candidate_title, sections)
     payload = {"title": manuscript["title"], "sections": manuscript["sections"]}
     artifact_hash = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     approval = store.create_approval_request(project_id, request.state.user_id, {
@@ -655,10 +670,10 @@ def validate_manuscript_integrity(project_id: str, manuscript_id: str):
         links = store.list_claim_evidence(project_id, claim["id"])
         claim_reviews.append({
             "claim_id": claim["id"], "claim_text": claim["claim_text"],
-            "status": summary.get("status"), "evidence_count": summary.get("evidence_count", 0),
+            "status": summary.get("assessment_status", summary.get("status", "unassessed")), "evidence_count": summary.get("evidence_count", 0),
             "supporting_count": summary.get("supporting_count", 0),
             "contradicting_count": summary.get("contradicting_count", 0),
-            "source_passages": [{"chunk_id": link["chunk_id"], "filename": link["filename"], "page_number": link["page_number"], "relation": link["relation"], "assessment": link["assessment"]} for link in links],
+            "source_passages": [{"chunk_id": link["chunk_id"], "filename": link["filename"], "page_number": link["page_number"], "passage_text": link.get("content", ""), "relation": link["relation"], "assessment": link["assessment"]} for link in links],
         })
     unsupported_claims = [item["claim_id"] for item in claim_reviews if item["evidence_count"] == 0]
     contradictory_claims = [item["claim_id"] for item in claim_reviews if item["contradicting_count"] > 0]
@@ -676,6 +691,30 @@ def validate_manuscript_integrity(project_id: str, manuscript_id: str):
             "Uncited sections are flagged for researcher review; they are not automatically considered incorrect.",
         ],
     }
+
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/manuscripts/{{manuscript_id}}/findings-approval", response_model=ApprovalResponse, status_code=201)
+def request_manuscript_findings_approval(project_id: str, manuscript_id: str, request: Request):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    manuscript = store.get_manuscript(project_id, manuscript_id)
+    if not manuscript:
+        raise HTTPException(404, "Manuscript not found")
+    payload = {"title": manuscript["title"], "sections": manuscript["sections"]}
+    digest = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    exact = [item for item in store.list_approval_requests(project_id)
+             if item["milestone"] == "findings" and item["artifact_type"] == "manuscript"
+             and item["artifact_id"] == manuscript_id and item["artifact_version"] == manuscript["version"]
+             and item["artifact_sha256"] == digest]
+    if any(item["status"] == "approved" for item in exact):
+        raise HTTPException(409, "This exact manuscript version already has G5 findings approval")
+    if any(item["status"] == "pending" for item in exact):
+        raise HTTPException(409, "A G5 approval request already exists for this exact manuscript version")
+    return store.create_approval_request(project_id, request.state.user_id, {
+        "milestone": "findings", "artifact_type": "manuscript", "artifact_id": manuscript_id,
+        "artifact_version": manuscript["version"], "artifact_sha256": digest,
+        "summary": "Review the complete manuscript, evidence traceability, methods, recorded results, interpretation, limitations and declarations for this exact revision.",
+    })
 
 
 @app.post(f"{settings.api_prefix}/projects/{{project_id}}/manuscripts/{{manuscript_id}}/export")
@@ -701,7 +740,7 @@ def export_manuscript_file(project_id: str, manuscript_id: str, data: Manuscript
     export_dir.mkdir(parents=True, exist_ok=True)
     export_id = str(uuid4())
     path = export_dir / f"{export_id}.{data.format}"
-    export_manuscript(manuscript, papers, data.format, str(path))
+    export_manuscript(manuscript, papers, data.format, str(path), data.template_id)
     media_types = {
         "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "latex": "application/x-tex",

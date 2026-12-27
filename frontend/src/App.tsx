@@ -86,6 +86,8 @@ export default function App() {
   const [manuscriptTitle, setManuscriptTitle] = useState("Untitled research manuscript");
   const [heading, setHeading] = useState("Introduction");
   const [body, setBody] = useState("");
+  const [sectionOrder, setSectionOrder] = useState(1);
+  const [templateId, setTemplateId] = useState("ieee_conference_v1");
   const [researchPlan, setResearchPlan] = useState<ResearchPlan | null>(null);
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [workflows, setWorkflows] = useState<ResearchWorkflow[]>([]);
@@ -164,18 +166,28 @@ export default function App() {
           if (firstSection) {
             setHeading(firstSection.heading);
             setBody(firstSection.body);
+            setSectionOrder(firstSection.order);
             setSelectedCitationIds(firstSection.citations || []);
           }
         } else {
           setManuscriptTitle("Untitled research manuscript");
-          setHeading("Introduction");
+          setHeading("Abstract");
           setBody("");
+          setSectionOrder(1);
           setSelectedCitationIds([]);
         }
       })
       .catch((reason: Error) => { if (active) setError(reason.message); });
     return () => { active = false; };
   }, [token, projectId]);
+
+  useEffect(() => {
+    if (!token || !projectId || !selectedWorkflow || !["queued", "running"].includes(selectedWorkflow.status)) return;
+    const interval = window.setInterval(() => {
+      refreshWorkflows().catch((reason: Error) => setError(reason.message));
+    }, 3000);
+    return () => window.clearInterval(interval);
+  }, [token, projectId, selectedWorkflow?.id, selectedWorkflow?.status]);
 
   useEffect(() => {
     if (!token || !projectId || !dataset) return;
@@ -490,7 +502,7 @@ export default function App() {
     setBusy(true); setError("");
     try {
       const report = await api<DatasetReport>("/projects/" + projectId + "/datasets/" + dataset.id + "/validation", token, {
-        method: "POST", body: JSON.stringify({ max_rows: 100000 }),
+        method: "POST", body: JSON.stringify({ max_rows: 100000, target_column: targetColumn || null }),
       });
       setDatasetValidation(report); setNotice("Dataset integrity report saved.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Dataset validation failed"); }
@@ -628,6 +640,8 @@ export default function App() {
       );
       setManuscript(result.manuscript);
       setManuscriptTitle(result.manuscript.title);
+      const first = result.manuscript.sections[0];
+      if (first) { setSectionOrder(first.order); setHeading(first.heading); setBody(first.body); setSelectedCitationIds(first.citations || []); }
       setApprovals((items) => [result.findings_approval, ...items]);
       setNotice("Candidate manuscript synthesized. Review the G5 findings approval and every generated section.");
       setError(result.warnings.join(" "));
@@ -637,7 +651,10 @@ export default function App() {
 
   async function saveManuscript(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError("");
-    const sections = [{ heading, body, order: 0, citations: selectedCitationIds }];
+    const sections = manuscript
+      ? manuscript.sections.map((item) => item.order === sectionOrder ? { ...item, heading, body, citations: selectedCitationIds } : item)
+      : [{ heading, body, order: sectionOrder, citations: selectedCitationIds }];
+    if (manuscript && !manuscript.sections.some((item) => item.order === sectionOrder)) sections.push({ heading, body, order: sectionOrder, citations: selectedCitationIds });
     try {
       const result = manuscript
         ? await api<Manuscript>("/projects/" + projectId + "/manuscripts/" + manuscript.id, token, {
@@ -646,8 +663,19 @@ export default function App() {
         : await api<Manuscript>("/projects/" + projectId + "/manuscripts", token, {
             method: "POST", body: JSON.stringify({ title: manuscriptTitle, sections }),
           });
-      setManuscript(result); setNotice("Manuscript revision saved.");
+      setManuscript(result); setNotice("Manuscript revision saved. Request a new G5 review for this exact version before packaging.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save manuscript"); }
+    finally { setBusy(false); }
+  }
+
+  async function requestFindingsApproval() {
+    if (!manuscript) return;
+    setBusy(true); setError("");
+    try {
+      const result = await api<Approval>("/projects/" + projectId + "/manuscripts/" + manuscript.id + "/findings-approval", token, { method: "POST" });
+      setApprovals((items) => [result, ...items]);
+      setNotice("G5 findings approval requested for manuscript version " + manuscript.version + ".");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not request G5 approval"); }
     finally { setBusy(false); }
   }
 
@@ -657,7 +685,7 @@ export default function App() {
       const response = await fetch(API_BASE + "/projects/" + projectId + "/manuscripts/" + manuscript.id + "/export", {
         method: "POST",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({ format, expected_version: manuscript.version }),
+        body: JSON.stringify({ format, expected_version: manuscript.version, template_id: templateId }),
       });
       if (!response.ok) throw new Error("Export failed: " + response.status);
       const url = URL.createObjectURL(await response.blob());
@@ -675,7 +703,7 @@ export default function App() {
       const response = await fetch(API_BASE + "/projects/" + projectId + "/manuscripts/" + manuscript.id + "/publication-package", {
         method: "POST",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({ expected_version: manuscript.version, target_name: "generic_academic_v1", include_formats: ["docx", "latex", "pdf"] }),
+        body: JSON.stringify({ expected_version: manuscript.version, target_name: templateId, include_formats: ["docx", "latex", "pdf"] }),
       });
       if (!response.ok) {
         let message = "Publication package failed: " + response.status;
@@ -870,7 +898,7 @@ export default function App() {
           <section className="panel"><p className="eyebrow">R4 · DATASET STEWARDSHIP</p><h2>Register a dataset</h2><p className="muted">Upload CSV, Parquet, JSON, JSONL or XLSX data. Record source and license provenance.</p><form className="stack-form" onSubmit={uploadCsv}><label>Dataset file<input type="file" accept=".csv,.parquet,.json,.jsonl,.xlsx,text/csv,application/json,application/vnd.apache.parquet,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => setCsv(event.target.files?.[0] || null)} required /></label><label>Source URL (optional)<input type="url" value={datasetSourceUrl} onChange={(event) => setDatasetSourceUrl(event.target.value)} placeholder="Dataset repository or DOI URL" /></label><label>Dataset license (optional)<input value={datasetLicense} onChange={(event) => setDatasetLicense(event.target.value)} placeholder="e.g. CC BY 4.0" /></label><button className="primary" disabled={busy || !csv}>Upload dataset</button></form>
             {datasets.length > 0 && <label>Selected dataset<select value={dataset?.id || ""} onChange={(event) => { const item = datasets.find((entry) => entry.id === event.target.value) || null; setDataset(item); setEda(null); setSplitManifest(null); setDatasetValidation(null); }}><option value="">Choose dataset</option>{datasets.map((item) => <option key={item.id} value={item.id}>{item.filename} · v{item.version}</option>)}</select></label>}
             {dataset && <div className="dataset-summary"><h3>{dataset.filename} · v{dataset.version}</h3><p className="muted">{dataset.row_count.toLocaleString()} rows · {dataset.column_count} columns</p><p className="tiny muted">{dataset.license || "License not recorded"} · {dataset.source_url || "Source URL not recorded"}</p><button className="secondary" onClick={analyzeCsv} disabled={busy}>Run descriptive EDA</button><button className="secondary" onClick={validateSelectedDataset} disabled={busy}>Run integrity and leakage diagnostics</button><button className="secondary" onClick={requestDatasetApproval} disabled={busy || approvals.some((item) => item.artifact_type === "dataset" && item.artifact_id === dataset.id && ["pending","approved"].includes(item.status))}>Request dataset approval</button><ul>{dataset.column_schema.columns.map((column) => <li key={column.name}><strong>{column.name}</strong><span>{column.inferred_type} · {column.missing_count} missing</span></li>)}</ul></div>}
-            {datasetValidation && <div className="info-note"><strong>Integrity report</strong><p>Duplicate rows: {String(datasetValidation.result.duplicate_row_count)}</p><p>Possible identifier columns: {(datasetValidation.result.possible_identifier_columns || []).join(", ") || "None flagged"}</p><p>Missingness: {JSON.stringify(datasetValidation.result.missingness)}</p></div>}
+            {datasetValidation && <div className="info-note"><strong>Integrity report</strong><p>Duplicate rows: {String(datasetValidation.result.duplicate_row_count)} ({String(datasetValidation.result.duplicate_row_fraction ?? "n/a")} fraction) · repeated groups: {String(datasetValidation.result.duplicate_group_count ?? "n/a")}</p><p>Feature duplicates with conflicting target: {String(datasetValidation.result.feature_duplicate_diagnostics?.conflicting_target_group_count ?? "not assessed")}</p><p>Possible identifier columns: {(datasetValidation.result.possible_identifier_columns || []).join(", ") || "None flagged"}</p><p>Missingness: {JSON.stringify(datasetValidation.result.missingness)}</p></div>}
           </section>
           <section className="panel"><h2>Exploratory analysis</h2>{eda ? <><p className="muted">Rows analyzed: {String(eda.rows_analyzed)}</p><h3>Numeric summaries</h3>{(eda.numeric_summary as Array<Record<string, unknown>> || []).map((item) => <div className="stat-row" key={String(item.column)}><strong>{String(item.column)}</strong><span>Mean {String(item.mean)} · Median {String(item.median)} · Range {String(item.minimum)}–{String(item.maximum)}</span></div>)}<h3>Categorical summaries</h3>{(eda.categorical_summary as Array<Record<string, unknown>> || []).map((item) => <div className="stat-row" key={String(item.column)}><strong>{String(item.column)}</strong><span>{String(item.distinct_count)} distinct values</span></div>)}<div className="info-note">Descriptive statistics do not establish causality.</div></> : <div className="empty-state compact"><p>Upload a dataset and run EDA to view summaries.</p></div>}</section>
         </div>}
@@ -891,17 +919,18 @@ export default function App() {
             {splitManifest && <div className="info-note">Split {String(splitManifest.result.split_sha256).slice(0, 16)}… · {JSON.stringify(splitManifest.result.counts)}. Approval status: {approvals.find((item) => item.artifact_type === "analysis" && item.artifact_id === splitManifest.id)?.status || "not requested"}.</div>}
             <button className="primary" onClick={createExperimentPlan} disabled={busy || !dataset || researchPlan?.status !== "approved"}>Create experiment and request G4 approval</button>
           </section>
-          <section className="panel"><h2>Milestone approvals</h2>{approvals.filter((item) => ["dataset","analysis","experiment"].includes(item.artifact_type)).map((item) => <article className="result-card" key={item.id}><div className="result-meta"><span>{item.milestone.replaceAll("_", " ")} · {item.artifact_type}</span><strong>{item.status}</strong></div><p>{item.summary}</p>{item.status === "pending" && <button className="secondary" onClick={() => approveMilestone(item.id)} disabled={busy}>Approve exact artifact</button>}</article>)}
+          <section className="panel"><h2>Milestone approvals</h2>{approvals.filter((item) => ["dataset","analysis","experiment","manuscript"].includes(item.artifact_type)).map((item) => <article className="result-card" key={item.id}><div className="result-meta"><span>{item.milestone.replaceAll("_", " ")} · {item.artifact_type}</span><strong>{item.status}</strong></div><p>{item.summary}</p>{item.status === "pending" && <button className="secondary" onClick={() => approveMilestone(item.id)} disabled={busy}>Approve exact artifact</button>}</article>)}
             <h2>Experiment plans</h2>{experiments.map((item) => <article className="result-card" key={item.id}><div className="result-meta"><span>{item.config.experiment_type}</span><strong>{item.status}</strong></div><h3>{item.config.name}</h3><p className="tiny muted">Dataset {item.dataset_id} · config SHA-256 {item.config_sha256.slice(0, 16)}…</p>{item.status === "approved" && <button className="primary" onClick={() => executeExperiment(item.id)} disabled={busy}>Run approved experiment</button>}</article>)}
             {experimentRuns && <div className="info-note"><strong>Latest run result</strong><pre>{JSON.stringify(experimentRuns.result, null, 2)}</pre><p className="tiny muted">Manifest: {JSON.stringify(experimentRuns.manifest)}</p></div>}
           </section>
         </div>}
 
-        {tab === "Manuscripts" && projectId && <section className="panel narrow-panel"><p className="eyebrow">PUBLICATION WORKSPACE</p><h2>Revisioned manuscript</h2><p className="muted">Generate an evidence-grounded candidate from an approved protocol and completed experiments, then review and revise it.</p><div className="info-note">R6 synthesis requires an approved protocol. It records machine results and source IDs without inventing interpretations or treating metadata as verified evidence.</div><button className="secondary" onClick={synthesizeManuscript} disabled={busy || researchPlan?.status !== "approved"}>Generate candidate manuscript (R6)</button><form className="stack-form" onSubmit={saveManuscript}><label>Manuscript title<input value={manuscriptTitle} onChange={(event) => setManuscriptTitle(event.target.value)} required /></label><label>Section heading<input value={heading} onChange={(event) => setHeading(event.target.value)} required /></label><label>Section content<textarea value={body} onChange={(event) => setBody(event.target.value)} rows={10} placeholder="Write your research section…" /></label><button className="primary" disabled={busy}>{manuscript ? "Save revision " + (manuscript.version + 1) : "Create manuscript"}</button></form>
+        {tab === "Manuscripts" && projectId && <section className="panel narrow-panel"><p className="eyebrow">PUBLICATION WORKSPACE</p><h2>Revisioned manuscript</h2><p className="muted">Generate an evidence-grounded candidate from an approved protocol and completed experiments, then review and revise it.</p><div className="info-note">R6 synthesis requires an approved protocol. It records machine results and source IDs without inventing interpretations or treating metadata as verified evidence.</div><button className="secondary" onClick={synthesizeManuscript} disabled={busy || researchPlan?.status !== "approved"}>Generate candidate manuscript (R6)</button><form className="stack-form" onSubmit={saveManuscript}><label>Manuscript title<input value={manuscriptTitle} onChange={(event) => setManuscriptTitle(event.target.value)} required /></label>{manuscript && <label>Section to edit<select value={sectionOrder} onChange={(event) => { const order = Number(event.target.value); const item = manuscript.sections.find((entry) => entry.order === order); if (item) { setSectionOrder(order); setHeading(item.heading); setBody(item.body); setSelectedCitationIds(item.citations || []); } }}>{manuscript.sections.map((item) => <option key={item.order} value={item.order}>{item.heading}</option>)}</select></label>}<label>Section heading<input value={heading} onChange={(event) => setHeading(event.target.value)} required /></label><label>Section content<textarea value={body} onChange={(event) => setBody(event.target.value)} rows={10} placeholder="Write your research section…" /></label><button className="primary" disabled={busy}>{manuscript ? "Save revision " + (manuscript.version + 1) : "Create manuscript"}</button></form>
           <div className="citation-picker"><h3>Link project papers to this section</h3><p className="tiny muted">Select saved papers to include in the section bibliography.</p>
             {savedPapers.length ? savedPapers.map((paper) => <label className="citation-option" key={paper.id}><input type="checkbox" checked={selectedCitationIds.includes(paper.id)} onChange={(event) => setSelectedCitationIds((current) => event.target.checked ? [...current, paper.id] : current.filter((id) => id !== paper.id))} /><span><strong>{paper.title}</strong><small>{paper.authors.join(", ")} · {paper.year || "Year n/a"}</small></span></label>) : <p className="tiny muted">No saved papers yet. Search and save papers in the Literature tab.</p>}
           </div>
-          {manuscript && <div className="export-panel"><div><strong>Version {manuscript.version}</strong><p className="tiny muted">{manuscript.sections.length} sections saved</p></div><div className="export-buttons"><button className="secondary" onClick={() => exportManuscript("docx")}>DOCX</button><button className="secondary" onClick={() => exportManuscript("latex")}>LaTeX</button><button className="secondary" onClick={() => exportManuscript("pdf")}>PDF</button><button className="secondary" onClick={exportPublicationPackage} disabled={busy}>Build submission ZIP (G7)</button><button className="secondary" onClick={async () => { const result = await api<typeof integrity>("/projects/" + projectId + "/manuscripts/" + manuscript.id + "/integrity", token); setIntegrity(result); }}>Check citations</button></div></div>}
+          {manuscript && <div className="export-panel"><div><strong>Version {manuscript.version}</strong><p className="tiny muted">{manuscript.sections.length} sections saved</p></div><div><label>Manuscript format<select value={templateId} onChange={(event) => setTemplateId(event.target.value)}><option value="ieee_conference_v1">IEEE Conference</option><option value="acm_article_v1">ACM Article</option><option value="springer_journal_v1">Springer Journal</option><option value="elsevier_journal_v1">Elsevier Journal</option><option value="apa7_manuscript_v1">APA 7</option><option value="vancouver_biomedical_v1">Vancouver Biomedical</option><option value="generic_academic_v1">Generic Academic</option><option value="prisma_2020_v1">PRISMA 2020</option><option value="strobe_v4_v1">STROBE</option></select></label></div><div className="export-buttons"><button className="secondary" onClick={() => exportManuscript("docx")}>DOCX</button><button className="secondary" onClick={() => exportManuscript("latex")}>LaTeX</button><button className="secondary" onClick={() => exportManuscript("pdf")}>PDF</button><button className="secondary" onClick={requestFindingsApproval} disabled={busy}>Request G5 findings approval</button><button className="secondary" onClick={exportPublicationPackage} disabled={busy}>Build submission ZIP (G7)</button><button className="secondary" onClick={async () => { const result = await api<typeof integrity>("/projects/" + projectId + "/manuscripts/" + manuscript.id + "/integrity", token); setIntegrity(result); }}>Check citations</button></div></div>}
+          {manuscript && approvals.filter((item) => item.artifact_type === "manuscript" && item.artifact_id === manuscript.id).map((item) => <article className="result-card" key={item.id}><div className="result-meta"><span>G5 findings · version {item.artifact_version}</span><strong>{item.status}</strong></div><p>{item.summary}</p>{item.status === "pending" && <button className="secondary" onClick={() => approveMilestone(item.id)} disabled={busy}>Approve exact manuscript version</button>}</article>)}
           {integrity && <div className={integrity.valid ? "info-note" : "alert error"}>{integrity.valid ? "All citation IDs resolve to project papers." : "Unknown citation IDs: " + integrity.unknown_citation_ids.join(", ")}{integrity.uncited_content_sections.length ? " Uncited sections: " + integrity.uncited_content_sections.join(", ") : ""}</div>}
           <div className="info-note">Citation ID checks do not prove that a source supports a statement.</div>
         </section>}

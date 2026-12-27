@@ -169,3 +169,14 @@ On Linux without a Podman machine, omit `podman machine start`. API liveness/rea
 See [docs/PRD.md](docs/PRD.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/AUTONOMOUS_RESEARCH_ROADMAP.md](docs/AUTONOMOUS_RESEARCH_ROADMAP.md), and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ResearchOS must not fabricate sources, citations, research data, or results. AI drafts need source traceability, uncertainty labels, and researcher review.
+
+
+## Scientific manuscript formats
+
+Manuscript export and publication-package generation support versioned starting profiles for IEEE conference, ACM article, Springer Nature journal, Elsevier journal, APA 7, Vancouver biomedical, PRISMA 2020, STROBE and generic academic manuscripts. IEEE exports use the IEEEtran conference class for LaTeX and a two-column PDF layout. Select the same profile for individual exports and the submission ZIP.
+
+Profiles provide structure and rendering defaults, not venue-specific compliance certification. Before submission, replace author/affiliation placeholders, verify the current target venue template and page limits, validate references against publisher records, complete reporting checklists and declarations, and obtain G5/G6 approvals for the exact manuscript revision.
+
+A revised manuscript requires a new G5 findings approval because approvals are bound to the exact revision and SHA-256 content hash. The publication ZIP remains blocked until the current revision is approved.
+
+The Podman Compose stack includes a dedicated durable workflow worker. It starts after API readiness and processes queued literature workflows; the frontend refreshes active workflow progress automatically.
