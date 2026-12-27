@@ -2,10 +2,10 @@
 from fastapi import APIRouter, HTTPException, Request
 
 from app import store
-from app.schemas import ResearchWorkflowCreate, ResearchWorkflowDecision
+from app.schemas import ResearchWorkflowCreate, ResearchWorkflowDecision, LiteratureScreeningDecision
 from app.workflow_store import (
     cancel_run, decide_run, get_run, list_checkpoints, list_events, list_runs,
-    retry_run, create_run,
+    retry_run, create_run, list_literature_candidates, decide_literature_candidate,
 )
 
 router = APIRouter()
@@ -59,6 +59,30 @@ def get_research_workflow_checkpoints(project_id: str, workflow_id: str):
     if not get_run(project_id, workflow_id):
         raise HTTPException(404, "Research workflow not found")
     return list_checkpoints(workflow_id)
+
+
+@router.get("/api/v1/projects/{project_id}/research-workflows/{workflow_id}/candidates")
+def get_literature_candidates(project_id: str, workflow_id: str):
+    _project_or_404(project_id)
+    if not get_run(project_id, workflow_id):
+        raise HTTPException(404, "Research workflow not found")
+    return list_literature_candidates(project_id, workflow_id)
+
+
+@router.post("/api/v1/projects/{project_id}/research-workflows/{workflow_id}/candidates/{candidate_id}/decision")
+def screen_literature_candidate(project_id: str, workflow_id: str, candidate_id: str,
+                                request: Request, data: LiteratureScreeningDecision):
+    _project_or_404(project_id)
+    try:
+        result = decide_literature_candidate(
+            project_id, workflow_id, candidate_id, request.state.user_id,
+            data.decision, data.rationale,
+        )
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    if not result:
+        raise HTTPException(404, "Literature candidate not found")
+    return result
 
 
 @router.post("/api/v1/projects/{project_id}/research-workflows/{workflow_id}/decision")
