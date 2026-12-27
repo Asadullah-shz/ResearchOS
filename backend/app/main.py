@@ -241,6 +241,15 @@ def request_milestone_approval(project_id: str, request: Request, data: Approval
         raise HTTPException(409, "Research plan hash does not match the selected immutable version")
     if plan["status"] == "approved":
         raise HTTPException(409, "This research plan version is already approved")
+    existing_pending = [
+        item for item in store.list_approval_requests(project_id)
+        if item["status"] == "pending"
+        and item["artifact_type"] == data.artifact_type
+        and item["artifact_id"] == data.artifact_id
+        and item["artifact_version"] == data.artifact_version
+    ]
+    if existing_pending:
+        raise HTTPException(409, "A pending approval already exists for this exact research plan version")
     saved = store.create_approval_request(project_id, request.state.user_id, data.model_dump())
     store.set_research_plan_status(project_id, data.artifact_id, data.artifact_version, "awaiting_approval")
     return saved
