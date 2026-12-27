@@ -130,8 +130,8 @@ def infer_parquet_schema(content: bytes, *, max_rows: int = 100_000, max_columns
     if table.num_columns > max_columns:
         raise DatasetValidationError(f"Parquet exceeds the {max_columns}-column limit")
 
-    names = [name.strip() if isinstance(name, str) else "" for name in table.column_names]
-    if any(not name for name in names):
+    names = list(table.column_names)
+    if any(not isinstance(name, str) or not name.strip() for name in names):
         raise DatasetValidationError("Parquet must contain non-empty column names")
     if len(set(names)) != len(names):
         raise DatasetValidationError("Parquet column names must be unique")
