@@ -1,8 +1,9 @@
 import json
+import pytest
 from app import store
 from app.auth import create_access_token
 from app.workflow_store import (
-    create_run, get_run, get_checkpoint, list_events,
+    create_run, get_run, get_checkpoint, list_events, save_checkpoint,
 )
 from app.workflow_worker import process_one
 from app.main import app
@@ -116,3 +117,17 @@ def test_workflow_worker_retry_and_cancellation(monkeypatch):
     cancelled = client.post(f"/api/v1/projects/{project['id']}/research-workflows/{another['id']}/cancel", headers=_auth())
     assert cancelled.status_code == 200
     assert cancelled.json()["status"] == "cancelled"
+
+
+def test_checkpoint_hash_detects_payload_tampering():
+    project = store.create_project({"name": "Checkpoint integrity"}, "pytest-default-user")
+    plan = _approved_plan(project["id"])
+    run = create_run(project["id"], "pytest-default-user", plan["plan_id"], 1, "agent benchmark", "crossref")
+    save_checkpoint(run["id"], "literature_discovery", "result", {"candidates": [{"title": "Original"}]})
+    with store.connect() as db:
+        db.execute(
+            "UPDATE research_workflow_checkpoints SET payload_json=? WHERE workflow_id=?",
+            ('{"candidates":[{"title":"Tampered"}]}', run["id"]),
+        )
+    with pytest.raises(RuntimeError, match="integrity verification failed"):
+        get_checkpoint(run["id"], "literature_discovery")
