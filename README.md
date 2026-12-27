@@ -12,6 +12,7 @@ Plan research, discover academic literature, inspect source evidence, prepare da
 
 ---
 
+
 ## What is ResearchOS?
 
 ResearchOS is a discipline-agnostic research environment for students, independent researchers, literature reviewers, and computational researchers. It connects research plans, academic sources, datasets, experiment configurations, results, citations, and manuscript revisions in a single project workspace.
@@ -22,6 +23,24 @@ ResearchOS is designed around four principles:
 - **Reproducibility:** preserve dataset fingerprints, configuration hashes, random seeds, package versions, and execution metadata.
 - **Scientific integrity:** expose uncertainty, missing evidence, limitations, and unreviewed content. Never fabricate sources, datasets, experiments, or findings.
 - **Researcher control:** keep consequential research decisions reviewable and auditable.
+
+
+## One of the Research Paper
+*Click any page below to open the full generated IEEE PDF manuscript.*
+
+| Page 1 | Page 2 |
+| :---: | :---: |
+| [![Page 1](docs/assets/white-wine-paper-page-1.png)](docs/assets/Physicochemical_Predictors_White_Wine_Quality_IEEE-1.pdf) | [![Page 2](docs/assets/white-wine-paper-page-2.png)](docs/assets/Physicochemical_Predictors_White_Wine_Quality_IEEE-1.pdf) |
+
+<details>
+<summary><b>View remaining pages (Pages 3–4)</b></summary>
+
+| Page 3 | Page 4 |
+| :---: | :---: |
+| [![Page 3](docs/assets/white-wine-paper-page-3.png)](docs/assets/Physicochemical_Predictors_White_Wine_Quality_IEEE-1.pdf) | [![Page 4](docs/assets/white-wine-paper-page-4.png)](docs/assets/Physicochemical_Predictors_White_Wine_Quality_IEEE-1.pdf) |
+
+</details>
+
 
 ## Research workflow
 
@@ -82,18 +101,6 @@ These results describe one test scenario. They do not establish full autonomous 
 - Revisioned manuscript editing, citation checks, and DOCX, LaTeX, and PDF exports.
 - Academic style profiles including IEEE conference, ACM, Springer Nature, Elsevier, APA 7, Vancouver, PRISMA 2020, and STROBE.
 
-## Manuscript format examples
-
-The repository includes sample manuscript layouts in two widely used academic formats:
-
-| Style | PDF | Layout |
-|---|---|---|
-| IEEE conference | [Open IEEE PDF](docs/examples/ieee_researchos-manuscript-v1.pdf) | Two-column conference layout |
-| APA 7 | [Open APA 7 PDF](docs/examples/apa7_researchos-manuscript-v1.pdf) | APA-style manuscript layout |
-
-Both examples demonstrate formatting using the sample study, **“Physicochemical Predictors of White Wine Quality.”** They are demonstration artifacts, not publication-ready scientific papers. Review their limitations and placeholder sections before interpreting the content.
-
-See [the example artifact notes](docs/examples/README.md).
 
 ## Research integrity
 
