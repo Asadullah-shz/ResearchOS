@@ -38,7 +38,7 @@ def build_publication_package(manuscript: dict, papers: list[dict], formats: lis
     files = {}
     for fmt in formats:
         path = root / f"manuscript.{fmt}"
-        export_manuscript(manuscript, papers, fmt, str(path))
+        export_manuscript(manuscript, papers, fmt, str(path), target_name)
         files[path.name] = path.read_bytes()
         path.unlink(missing_ok=True)
     files["references.bib"] = ("\n\n".join(bib_entries) + "\n").encode()
@@ -46,13 +46,31 @@ def build_publication_package(manuscript: dict, papers: list[dict], formats: lis
     files["integrity-report.json"] = json.dumps(integrity, indent=2, ensure_ascii=False).encode()
     template = get_template(target_name)
     headings = [section["heading"].casefold() for section in manuscript["sections"]]
-    missing_sections = [required for required in template["required_sections"] if not any(required.casefold() in heading for heading in headings)]
+    aliases = {
+        "title": bool(manuscript.get("title", "").strip()),
+        "title and abstract": bool(manuscript.get("title", "").strip()) and any("abstract" in heading for heading in headings),
+        "title page": any("title page" in heading for heading in headings),
+        "keywords": any(term in heading for heading in headings for term in ("keywords", "index terms")),
+        "index terms": any(term in heading for heading in headings for term in ("index terms", "keywords")),
+        "methods": any(term in heading for heading in headings for term in ("methods", "method")),
+        "method": any(term in heading for heading in headings for term in ("methods", "method")),
+        "main body": any("introduction" in heading for heading in headings),
+        "declarations": any(term in heading for heading in headings for term in ("ethics", "funding", "availability")),
+        "other information": any(term in heading for heading in headings for term in ("ethics", "funding", "availability")),
+    }
+    missing_sections = [
+        required for required in template["required_sections"]
+        if not aliases.get(required.casefold(), any(required.casefold() in heading for heading in headings))
+    ]
     checklist = {
       "template": template,
       "status": "researcher_review_required",
       "missing_required_sections": missing_sections,
+      "manuscript_format": {"style": template.get("style"), "citation_style": template.get("citation_style")},
       "checks": [
         {"item":"Required manuscript sections", "status":"missing_sections_flagged" if missing_sections else "heading_presence_only_researcher_review_required"},
+        {"item":"Author identity, affiliation and corresponding author details", "status":"researcher_metadata_required"},
+        {"item":"Abstract word count and structured abstract rules", "status":"verify_target_venue_instructions"},
         {"item":"Journal/conference word limits, layout and anonymization", "status":"verify_current_target_instructions"},
         {"item":"References and DOI resolution", "status":"citation_ids_checked_metadata_not_verified"},
         {"item":"Figure/table numbering, captions, alt text and permissions", "status":"researcher_review_required"},

@@ -84,3 +84,14 @@ Do not increase the percentage for scaffolding alone. Re-score only when accepta
 - R7: G5-gated publication ZIP export includes manuscript formats, BibTeX, source register, integrity report, checklist and SHA-256 manifest; it requests G6 approval and never submits externally.
 - R8: Podman Containerfiles/Compose, non-root application containers, database/Redis readiness checks and Podman CI builds added.
 - Remaining acceptance gaps: semantic vector retrieval, rich citation templates, figure/table authoring, journal-specific reporting validation, sandbox isolation, object storage, backup/restore drills, monitoring, threat-model validation, load tests, browser E2E and accessibility.
+
+
+## R6–R7 manuscript and workflow repair (2026-12-28)
+
+- Replaced protocol-only synthesis with a structured candidate manuscript containing abstract, index terms, introduction, related-work inventory, methods, dataset quality, experiment setup, recorded results, discussion prompts, limitations, conclusion, declarations, references and evidence traceability.
+- Added versioned IEEE, ACM, Springer Nature, Elsevier, APA 7, Vancouver, PRISMA 2020, STROBE and generic manuscript profiles.
+- Added IEEEtran conference LaTeX export and two-column IEEE-style PDF export; DOCX and generic exports use the same revisioned source.
+- Added manuscript G5 approval requests for exact revision/version/hash, including revised manuscripts; export and packaging can select the same template profile.
+- Added duplicate-row group and identical-feature/conflicting-target diagnostics. Duplicate rows are not silently deleted.
+- Added workflow worker to Podman Compose and active workflow polling in the frontend.
+- Verification is pending the branch CI run and a fresh local Podman E2E test. No journal-compliance certification or scientific validity claim is made by selecting a format profile.
