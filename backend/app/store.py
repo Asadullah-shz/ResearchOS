@@ -670,3 +670,83 @@ def decide_approval_request(project_id: str, approval_id: str, user_id: str, dec
             experiment_status = "approved" if decision == "approved" else "failed"
             db.execute("UPDATE experiments SET status=? WHERE project_id=? AND id=?", (experiment_status, project_id, row["artifact_id"]))
     return get_approval_request(project_id, approval_id)
+
+
+def save_source_quality_assessment(project_id: str, user_id: str, source: dict, assessment: dict) -> dict:
+    ident, stamp = str(uuid4()), now()
+    with _lock, connect() as db:
+        db.execute(
+            "INSERT INTO literature_source_assessments (id,project_id,source_json,assessment_json,assessed_by,created_at) VALUES (?,?,?,?,?,?)",
+            (ident, project_id, json.dumps(source, ensure_ascii=False), json.dumps(assessment, ensure_ascii=False), user_id, stamp),
+        )
+    return {"id": ident, "project_id": project_id, "source": source, "assessment": assessment, "assessed_by": user_id, "created_at": stamp}
+
+
+def list_source_quality_assessments(project_id: str) -> list[dict]:
+    with connect() as db:
+        rows = db.execute("SELECT * FROM literature_source_assessments WHERE project_id=? ORDER BY created_at DESC", (project_id,))
+        return [{"id": row["id"], "project_id": row["project_id"], "source": json.loads(row["source_json"]),
+                 "assessment": json.loads(row["assessment_json"]), "assessed_by": row["assessed_by"], "created_at": row["created_at"]} for row in rows]
+
+
+def get_dataset_analysis(project_id: str, analysis_id: str) -> dict | None:
+    with connect() as db:
+        row = db.execute("SELECT * FROM dataset_analyses WHERE project_id=? AND id=?", (project_id, analysis_id)).fetchone()
+        if not row:
+            return None
+        item = dict(row)
+        item["result"] = json.loads(item.pop("result_json"))
+        return item
+
+
+def create_experiment(project_id: str, user_id: str, dataset: dict, config: dict, config_sha256: str) -> dict:
+    ident, stamp = str(uuid4()), now()
+    with _lock, connect() as db:
+        db.execute(
+            "INSERT INTO experiments (id,project_id,dataset_id,dataset_sha256,config_json,config_sha256,status,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+            (ident, project_id, dataset["id"], dataset["sha256"], json.dumps(config, ensure_ascii=False, sort_keys=True),
+             config_sha256, "awaiting_approval", user_id, stamp),
+        )
+    return get_experiment(project_id, ident)
+
+
+def get_experiment(project_id: str, experiment_id: str) -> dict | None:
+    with connect() as db:
+        row = db.execute("SELECT * FROM experiments WHERE project_id=? AND id=?", (project_id, experiment_id)).fetchone()
+        if not row:
+            return None
+        item = dict(row)
+        item["config"] = json.loads(item.pop("config_json"))
+        return item
+
+
+def list_experiments(project_id: str) -> list[dict]:
+    with connect() as db:
+        rows = db.execute("SELECT * FROM experiments WHERE project_id=? ORDER BY created_at DESC", (project_id,))
+        output = []
+        for row in rows:
+            item = dict(row)
+            item["config"] = json.loads(item.pop("config_json"))
+            output.append(item)
+        return output
+
+
+def save_experiment_run(project_id: str, experiment_id: str, status: str, result: dict, manifest: dict) -> dict:
+    ident, stamp = str(uuid4()), now()
+    with _lock, connect() as db:
+        db.execute(
+            "INSERT INTO experiment_runs (id,project_id,experiment_id,status,result_json,manifest_json,created_at) VALUES (?,?,?,?,?,?,?)",
+            (ident, project_id, experiment_id, status, json.dumps(result, ensure_ascii=False),
+             json.dumps(manifest, ensure_ascii=False), stamp),
+        )
+        db.execute("UPDATE experiments SET status=? WHERE project_id=? AND id=?", ("completed" if status == "completed" else "failed", project_id, experiment_id))
+    return {"id": ident, "project_id": project_id, "experiment_id": experiment_id, "status": status,
+            "result": result, "manifest": manifest, "created_at": stamp}
+
+
+def list_experiment_runs(project_id: str, experiment_id: str) -> list[dict]:
+    with connect() as db:
+        rows = db.execute("SELECT * FROM experiment_runs WHERE project_id=? AND experiment_id=? ORDER BY created_at DESC", (project_id, experiment_id))
+        return [{"id": row["id"], "project_id": row["project_id"], "experiment_id": row["experiment_id"],
+                 "status": row["status"], "result": json.loads(row["result_json"]),
+                 "manifest": json.loads(row["manifest_json"]), "created_at": row["created_at"]} for row in rows]
