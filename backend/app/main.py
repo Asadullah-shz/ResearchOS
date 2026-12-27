@@ -582,6 +582,39 @@ def search_project_evidence(project_id: str, q: str = Query(min_length=2, max_le
     if not store.get_project(project_id): raise HTTPException(404, "Project not found")
     return store.search_chunks(project_id, q.strip(), limit)
 
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/literature/source-quality", status_code=201)
+def assess_literature_source(project_id: str, request: Request, data: LiteratureSourceQualityRequest):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    source = data.model_dump()
+    assessment = assess_source_metadata(source)
+    return store.save_source_quality_assessment(project_id, request.state.user_id, source, assessment)
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/literature/source-quality")
+def list_literature_source_assessments(project_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    return store.list_source_quality_assessments(project_id)
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/documents/{{document_id}}/evidence-candidates")
+def get_document_evidence_candidates(project_id: str, document_id: str, limit: int = Query(default=100, ge=1, le=200)):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    document = store.get_document(project_id, document_id)
+    if not document:
+        raise HTTPException(404, "Document not found")
+    chunks = store.list_document_chunks(project_id, document_id)
+    return {
+        "document_id": document_id,
+        "candidate_count": len(extract_evidence_candidates(chunks, limit)),
+        "status": "candidate_unreviewed",
+        "candidates": extract_evidence_candidates(chunks, limit),
+        "warning": "Candidates preserve source passages but are not verified claims or evidence assessments.",
+    }
+
+
 @app.post(f"{settings.api_prefix}/projects/{{project_id}}/claims", status_code=201)
 def create_claim(project_id: str, data: EvidenceClaimCreate):
     if not store.get_project(project_id): raise HTTPException(404, "Project not found")
