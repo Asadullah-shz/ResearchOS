@@ -14,6 +14,10 @@ class FakeConnection:
         self.calls.append((query, params))
         return None
 
+    def executemany(self, query, params_seq):
+        self.calls.append((query, list(params_seq)))
+        return None
+
     def __enter__(self):
         return self
 
@@ -25,9 +29,11 @@ def test_postgres_connection_translates_placeholders_and_splits_ddl():
     connection = FakeConnection()
     adapter = store.PostgresConnection(connection)
     adapter.execute("SELECT * FROM users WHERE id=?", ("user-1",))
+    adapter.executemany("INSERT INTO users(id) VALUES (?)", [("u1",), ("u2",)])
     adapter.executescript("CREATE TABLE a (id TEXT); CREATE INDEX b ON a(id);")
     assert connection.calls[0] == ("SELECT * FROM users WHERE id=%s", ("user-1",))
-    assert len(connection.calls) == 3
+    assert connection.calls[1] == ("INSERT INTO users(id) VALUES (%s)", [("u1",), ("u2",)])
+    assert len(connection.calls) == 4
 
 
 @pytest.mark.skipif(
