@@ -24,7 +24,7 @@ def test_publication_bundle_contains_sources_checklist_and_checksums(tmp_path):
         assert source_register[0]["id"] == "paper-1"
         sums = json.loads(archive.read("SHA256SUMS.json"))
         assert sums["files"]["references.bib"] == hashlib.sha256(archive.read("references.bib")).hexdigest()
+        checklist = json.loads(archive.read("submission-checklist.json"))
+        assert checklist["template"]["id"] == "generic_academic_v1"
+        assert checklist["template"]["version"] == "1.0.0"
     assert manifest["manuscript_version"] == 3
-    checklist = json.loads(archive.read("submission-checklist.json"))
-    assert checklist["template"]["id"] == "generic_academic_v1"
-    assert checklist["template"]["version"] == "1.0.0"
