@@ -137,12 +137,7 @@ Do not interpret these metrics as evidence of state-of-the-art performance. The 
 
 ### Example artifacts
 
-The `docs/examples/` directory documents the expected locations for the original generated artifacts:
-
-- Generated manuscript PDF: `docs/examples/researchos-manuscript-v1.pdf`
-- Sanitized E2E JSON report: `docs/examples/e2e-report.json`
-
-The exact PDF binary and JSON report are not included in this commit. Add the original PDF and a sanitized JSON report at those paths to make the links available. See [example artifact instructions](docs/examples/README.md). Do not commit credentials, tokens, private local paths, user data, or private datasets.
+The two PDF variants are documented in [docs/examples/README.md](docs/examples/README.md). Their binary files still need to be committed at the linked paths before the download links become active. The E2E JSON report should also be sanitized before it is added. Do not commit credentials, tokens, private local paths, user data, or private datasets.
 
 ## System architecture
 
