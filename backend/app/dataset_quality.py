@@ -73,6 +73,8 @@ def make_split(path: str, schema: dict, *, seed: int, train_fraction: float, val
         raise ValueError("Split strategy must be random, group, or temporal")
 
     if strategy == "temporal":
+        if any(rows[index].get(time_column) is None or not str(rows[index].get(time_column)).strip() for index in range(len(rows))):
+            raise ValueError("Temporal split cannot use missing time values; define an explicit exclusion rule first")
         try:
             def time_key(index):
                 value = rows[index].get(time_column)
@@ -87,6 +89,8 @@ def make_split(path: str, schema: dict, *, seed: int, train_fraction: float, val
         val_end = max(train_end + 1, int(len(ordered) * (train_fraction + validation_fraction)))
         assignments = {"train": ordered[:train_end], "validation": ordered[train_end:val_end], "test": ordered[val_end:]}
     elif strategy == "group":
+        if any(row.get(group_column) is None or not str(row.get(group_column)).strip() for row in rows):
+            raise ValueError("Group split cannot use missing group identifiers")
         groups: dict[str, list[int]] = {}
         for index, row in enumerate(rows):
             groups.setdefault(str(row.get(group_column)), []).append(index)
