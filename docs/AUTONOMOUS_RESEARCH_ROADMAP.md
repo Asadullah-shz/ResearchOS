@@ -119,7 +119,8 @@ Any stage may enter `FAILED`, `CANCELLED`, or `NEEDS_RESEARCHER_INPUT`. Retryabl
 - Target: quantitative, qualitative, mixed-method, observational, experimental, computational and review protocols; analysis plans with assumptions, effect sizes, confidence intervals and multiple-comparison controls; isolated execution with captured code and environment.
 - Implemented initial quantitative engine: Welch independent t-test, paired t-test, Mann–Whitney U, Pearson/Spearman correlation, chi-square, and CPU Random Forest classification/regression baselines. Model baselines require persisted train/validation/test splits and do preprocessing fit only on training rows. G4 approval is bound to the exact experiment configuration hash and dataset version.
 - Each completed run records the dataset/config hashes, seed, Python and package versions, metrics and interpretation warnings. No user-supplied Python or shell commands are executed.
-- Remaining: power analysis, formal multiple-testing correction, confidence intervals across all methods, advanced model families, tuning, experiment queue/sandbox isolation, hardware/resource telemetry, qualitative/mixed-method tooling and broader statistical validation.
+- Implemented inference controls: confidence intervals for Welch and paired t-tests and Pearson correlation; Bonferroni alpha adjustment for declared comparison families; Cramér's V for chi-square. Constant/undefined statistical tests are rejected rather than emitting invalid numeric results.
+- Remaining: power analysis, confidence intervals/effect-size intervals for additional non-parametric methods, Holm/FDR procedures, advanced model families, tuning, durable experiment queue and sandbox isolation, hardware/resource telemetry, qualitative/mixed-method tooling and broader statistical validation.
 
 ### R6 — Evidence-grounded synthesis and writing
 - Build a typed claim-evidence graph linking papers, passages, datasets, methods, experiments and results.
