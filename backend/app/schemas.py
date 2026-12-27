@@ -1,21 +1,26 @@
 from datetime import datetime
 from typing import Literal
+
 from pydantic import BaseModel, Field
+
 
 class HealthResponse(BaseModel):
     status: str
     service: str
     timestamp: datetime
 
+
 class ProjectCreate(BaseModel):
     name: str = Field(min_length=1, max_length=160)
     description: str = Field(default="", max_length=4000)
     research_question: str = Field(default="", max_length=4000)
 
+
 class ProjectResponse(ProjectCreate):
     id: str
     created_at: datetime
     updated_at: datetime
+
 
 class PaperCreate(BaseModel):
     title: str = Field(min_length=1, max_length=1000)
@@ -25,10 +30,12 @@ class PaperCreate(BaseModel):
     abstract: str = Field(default="", max_length=30000)
     source_url: str | None = Field(default=None, max_length=2000)
 
+
 class PaperResponse(PaperCreate):
     id: str
     project_id: str
     created_at: datetime
+
 
 class AcademicPaperResponse(BaseModel):
     provider: Literal["crossref", "openalex"]
@@ -40,10 +47,17 @@ class AcademicPaperResponse(BaseModel):
     abstract: str = ""
     source_url: str | None = None
 
+
 class DocumentResponse(BaseModel):
     id: str
     project_id: str
     filename: str
+    sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
+    page_count: int = Field(ge=1)
+    text_chars: int = Field(ge=0)
+    created_at: datetime
+
+
     sha256: str
     page_count: int
     text_chars: int
@@ -53,6 +67,12 @@ class DocumentChunkResponse(BaseModel):
     id: str
     document_id: str
     project_id: str
+    page_number: int = Field(ge=1)
+    chunk_index: int = Field(ge=0)
+    text: str = Field(min_length=1)
+    char_start: int = Field(ge=0)
+    char_end: int = Field(gt=0)
+
     page_number: int
     chunk_index: int
     text: str
@@ -64,7 +84,167 @@ class ResearchNoteCreate(BaseModel):
     content: str = Field(min_length=1, max_length=30000)
     tags: list[str] = Field(default_factory=list)
 
+
 class ResearchNoteResponse(ResearchNoteCreate):
     id: str
     project_id: str
     created_at: datetime
+
+
+class EvidenceClaimCreate(BaseModel):
+    claim_text: str = Field(min_length=8, max_length=3000)
+    claim_type: Literal["hypothesis", "finding", "interpretation", "limitation", "method"] = "finding"
+    confidence: Literal["unassessed", "low", "moderate", "high"] = "unassessed"
+    notes: str = Field(default="", max_length=4000)
+
+
+class EvidenceLinkCreate(BaseModel):
+    chunk_id: str
+    relation: Literal["supports", "contradicts", "qualifies", "mentions"]
+    assessment: Literal["researcher_assessed", "candidate", "uncertain"] = "candidate"
+    rationale: str = Field(default="", max_length=3000)
+
+
+class PaperAnalysisRequest(BaseModel):
+    max_chunks: int = Field(default=24, ge=1, le=60)
+
+
+class EvidenceStatement(BaseModel):
+    statement: str = Field(min_length=8, max_length=1500)
+    chunk_ids: list[str] = Field(min_length=1, max_length=8)
+    quote: str = Field(min_length=8, max_length=1200)
+    confidence: Literal["low", "moderate", "high", "uncertain"] = "uncertain"
+
+
+class PaperAnalysis(BaseModel):
+    summary: str = Field(max_length=5000)
+    research_question: str = Field(default="", max_length=2000)
+    methods: list[str] = Field(default_factory=list, max_length=30)
+    population_or_dataset: str = Field(default="", max_length=2000)
+    key_findings: list[str] = Field(default_factory=list, max_length=30)
+    limitations: list[str] = Field(default_factory=list, max_length=30)
+    keywords: list[str] = Field(default_factory=list, max_length=30)
+    evidence_statements: list[EvidenceStatement] = Field(default_factory=list, max_length=40)
+    uncertainty: list[str] = Field(default_factory=list, max_length=30)
+
+
+class AnalysisResult(BaseModel):
+    document_id: str
+    filename: str
+    status: Literal["candidate_unreviewed"] = "candidate_unreviewed"
+    provider: str
+    model: str
+    analysis: PaperAnalysis
+    validated_chunk_ids: list[str]
+    warnings: list[str] = Field(default_factory=list)
+
+
+class RegisterRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+    password: str = Field(min_length=12, max_length=128)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=254)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: int
+
+
+class UserResponse(BaseModel):
+    id: str
+    email: str
+    created_at: datetime
+
+
+class ProjectMemberCreate(BaseModel):
+    email: str = Field(min_length=5, max_length=254)
+    role: Literal["editor", "viewer"]
+
+
+class ProjectMemberResponse(BaseModel):
+    project_id: str
+    user_id: str
+    email: str
+    role: Literal["owner", "editor", "viewer"]
+
+
+class LiteratureReviewRequest(BaseModel):
+    query: str = Field(min_length=3, max_length=300)
+    provider: Literal["crossref", "openalex"] = "crossref"
+    page: int = Field(default=1, ge=1, le=100)
+    per_page: int = Field(default=20, ge=1, le=20)
+
+
+class LiteratureReviewResponse(BaseModel):
+    id: str
+    project_id: str
+    query: str
+    provider: Literal["crossref", "openalex"]
+    status: Literal["candidate_unreviewed"]
+    summary: dict
+    candidates: list[dict]
+    warnings: list[str]
+    created_at: datetime
+
+
+class DatasetResponse(BaseModel):
+    id: str
+    project_id: str
+    filename: str
+    sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
+    byte_size: int = Field(gt=0)
+    row_count: int = Field(ge=1)
+    column_count: int = Field(ge=1)
+    column_schema: dict
+    created_at: datetime
+
+
+class DatasetAnalysisRequest(BaseModel):
+    max_rows: int = Field(default=100000, ge=1, le=100000)
+
+
+class DatasetAnalysisResponse(BaseModel):
+    id: str
+    project_id: str
+    dataset_id: str
+    status: Literal["candidate_unreviewed"]
+    result: dict
+    created_at: datetime
+
+
+class ManuscriptSectionInput(BaseModel):
+    heading: str = Field(min_length=1, max_length=250)
+    body: str = Field(default="", max_length=50000)
+    order: int = Field(default=0, ge=0, le=500)
+    citations: list[str] = Field(default_factory=list, max_length=100)
+
+
+class ManuscriptCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    sections: list[ManuscriptSectionInput] = Field(default_factory=list, max_length=100)
+
+
+class ManuscriptUpdate(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    expected_version: int = Field(ge=1)
+    sections: list[ManuscriptSectionInput] = Field(default_factory=list, max_length=100)
+
+
+class ManuscriptResponse(BaseModel):
+    id: str
+    project_id: str
+    title: str
+    version: int
+    sections: list[dict]
+    created_at: datetime
+    updated_at: datetime
+
+
+class ManuscriptExportRequest(BaseModel):
+    format: Literal["docx", "latex", "pdf"]
+    expected_version: int = Field(ge=1)

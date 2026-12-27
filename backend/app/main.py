@@ -2,108 +2,497 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 import fitz
-from fastapi import FastAPI, HTTPException, UploadFile, File, Query
+from fastapi import FastAPI, HTTPException, UploadFile, File, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, FileResponse
 from app.config import settings
-from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse
+from app.auth import AuthenticationError, create_access_token, decode_access_token, hash_password, verify_password
+from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse, LiteratureReviewRequest, LiteratureReviewResponse, DatasetResponse, DatasetAnalysisRequest, DatasetAnalysisResponse, ManuscriptCreate, ManuscriptUpdate, ManuscriptResponse, ManuscriptExportRequest
+from app.auth_rate_limit import AuthRateLimitExceeded, AuthRateLimitUnavailable, enforce_auth_rate_limit
 from app import store
 from app.academic_search import ProviderError, search_papers
+from app.llm_analysis import analyze_with_llm, ProviderDisabled, ProviderFailure
+from app.literature_workflow import run_literature_review
+from app.dataset_ingestion import DatasetValidationError, infer_csv_schema
+from app.dataset_analysis import analyze_dataset_file
+from app.manuscript_export import export_manuscript
+import hashlib
 
-app = FastAPI(title=settings.app_name, version="0.2.0", description="ResearchOS research workspace API")
-app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["*"])
+app = FastAPI(title=settings.app_name, version="0.3.0", description="ResearchOS research workspace API")
+app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False, allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"], allow_headers=["*"])
+
 app.on_event("startup")(store.init_db)
 
+
+@app.middleware("http")
+async def authenticate_and_authorize(request: Request, call_next):
+    path = request.url.path
+    public_paths = {settings.api_prefix + "/auth/register", settings.api_prefix + "/auth/login"}
+    if request.method == "OPTIONS" or not path.startswith(settings.api_prefix + "/") or path in public_paths:
+        return await call_next(request)
+
+    authorization = request.headers.get("authorization", "")
+    if not authorization.lower().startswith("bearer "):
+        return JSONResponse(status_code=401, content={"detail": "Bearer access token required"}, headers={"WWW-Authenticate": "Bearer"})
+    try:
+        user_id = decode_access_token(authorization[7:].strip())
+    except AuthenticationError:
+        return JSONResponse(status_code=401, content={"detail": "Invalid or expired access token"}, headers={"WWW-Authenticate": "Bearer"})
+
+    request.state.user_id = user_id
+    segments = path.split("/")
+    if len(segments) > 4 and segments[3] == "projects":
+        role = store.get_membership(segments[4], user_id)
+        if role is None:
+            return JSONResponse(status_code=404, content={"detail": "Project not found"})
+        if request.method not in {"GET", "HEAD"} and role not in {"owner", "editor"}:
+            return JSONResponse(status_code=403, content={"detail": "Project editor permission required"})
+    return await call_next(request)
+
+
+
+def _enforce_auth_rate_limit(request: Request, action: str) -> None:
+    client_ip = request.client.host if request.client else "unknown"
+    try:
+        enforce_auth_rate_limit(client_ip, action)
+    except AuthRateLimitExceeded as exc:
+        raise HTTPException(
+            429,
+            "Too many authentication attempts; try again later",
+            headers={"Retry-After": str(exc.retry_after)},
+        ) from exc
+    except AuthRateLimitUnavailable as exc:
+        raise HTTPException(503, "Authentication service is temporarily unavailable") from exc
+
+
+@app.post(f"{settings.api_prefix}/auth/register", response_model=UserResponse, status_code=201)
+def register(request: Request, data: RegisterRequest):
+    _enforce_auth_rate_limit(request, "register")
+    if store.get_user_by_email(data.email):
+        raise HTTPException(409, "An account with this email already exists")
+    try:
+        return store.create_user(data.email, hash_password(data.password))
+    except Exception as exc:
+        if "UNIQUE constraint failed" in str(exc):
+            raise HTTPException(409, "An account with this email already exists") from exc
+        raise
+
+
+# Perform the same PBKDF2 work for unknown accounts to reduce email-enumeration timing signals.
+_DUMMY_PASSWORD_HASH = hash_password("researchos-dummy-login-verification")
+
+
+@app.post(f"{settings.api_prefix}/auth/login", response_model=TokenResponse)
+def login(request: Request, data: LoginRequest):
+    _enforce_auth_rate_limit(request, "login")
+    user = store.get_user_by_email(data.email)
+    password_hash = user["password_hash"] if user else _DUMMY_PASSWORD_HASH
+    password_valid = verify_password(data.password, password_hash)
+    if not user or not password_valid:
+        raise HTTPException(401, "Invalid email or password", headers={"WWW-Authenticate": "Bearer"})
+    return {"access_token": create_access_token(user["id"]), "token_type": "bearer", "expires_in": settings.auth_token_minutes * 60}
+
+
 @app.get("/health", response_model=HealthResponse)
-def health():
-    return HealthResponse(status="ok", service=settings.app_name, timestamp=datetime.now(timezone.utc))
+
+def health(): return HealthResponse(status="ok", service=settings.app_name, timestamp=datetime.now(timezone.utc))
 
 @app.post(f"{settings.api_prefix}/projects", response_model=ProjectResponse, status_code=201)
-def create_project(data: ProjectCreate):
-    return store.create_project(data.model_dump())
+def create_project(request: Request, data: ProjectCreate): return store.create_project(data.model_dump(), request.state.user_id)
 
 @app.get(f"{settings.api_prefix}/projects", response_model=list[ProjectResponse])
-def list_projects():
-    return store.list_projects()
+def list_projects(request: Request): return store.list_projects(request.state.user_id)
+
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/members", response_model=ProjectMemberResponse, status_code=201)
+def add_project_member(project_id: str, request: Request, data: ProjectMemberCreate):
+    if store.get_membership(project_id, request.state.user_id) != "owner":
+        raise HTTPException(403, "Project owner permission required")
+    member = store.add_project_member(project_id, data.email, data.role)
+    if not member:
+        raise HTTPException(404, "User account not found; ask them to register first")
+    return member
+
 
 @app.get(f"{settings.api_prefix}/projects/{{project_id}}", response_model=ProjectResponse)
+
 def get_project(project_id: str):
     project = store.get_project(project_id)
-    if not project:
-        raise HTTPException(404, "Project not found")
+    if not project: raise HTTPException(404, "Project not found")
     return project
 
 @app.post(f"{settings.api_prefix}/projects/{{project_id}}/papers", response_model=PaperResponse, status_code=201)
 def add_paper(project_id: str, data: PaperCreate):
-    if not store.get_project(project_id):
-        raise HTTPException(404, "Project not found")
-    try:
-        return store.create_paper(project_id, data.model_dump())
+    if not store.get_project(project_id): raise HTTPException(404, "Project not found")
+    try: return store.create_paper(project_id, data.model_dump())
     except Exception as exc:
-        if "UNIQUE constraint failed" in str(exc):
-            raise HTTPException(409, "Duplicate DOI in this project") from exc
+        if "UNIQUE constraint failed" in str(exc): raise HTTPException(409, "Duplicate DOI in this project") from exc
         raise
 
 @app.get(f"{settings.api_prefix}/projects/{{project_id}}/papers", response_model=list[PaperResponse])
 def list_papers(project_id: str):
-    if not store.get_project(project_id):
-        raise HTTPException(404, "Project not found")
+    if not store.get_project(project_id): raise HTTPException(404, "Project not found")
     return store.list_papers(project_id)
 
 @app.get(f"{settings.api_prefix}/search/papers", response_model=list[AcademicPaperResponse])
-def academic_paper_search(
-    q: str = Query(min_length=2, max_length=300),
-    source: str = Query(default="crossref", pattern="^(crossref|openalex)$"),
-    page: int = Query(default=1, ge=1, le=100),
-    per_page: int = Query(default=10, ge=1, le=20),
-):
+def academic_paper_search(q: str = Query(min_length=2, max_length=300), source: str = Query(default="crossref", pattern="^(crossref|openalex)$"), page: int = Query(default=1, ge=1, le=100), per_page: int = Query(default=10, ge=1, le=20)):
+    try: return search_papers(source, q.strip(), page, per_page)
+    except ProviderError as exc: raise HTTPException(502, str(exc)) from exc
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/datasets/{{dataset_id}}/analysis", response_model=DatasetAnalysisResponse, status_code=201)
+def analyze_dataset(project_id: str, dataset_id: str, data: DatasetAnalysisRequest):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    dataset = store.get_dataset(project_id, dataset_id)
+    if not dataset:
+        raise HTTPException(404, "Dataset not found")
     try:
-        return search_papers(source, q.strip(), page, per_page)
+        result = analyze_dataset_file(dataset["file_path"], dataset["schema"], data.max_rows)
+    except FileNotFoundError as exc:
+        raise HTTPException(404, "Dataset source file is unavailable") from exc
+    saved = store.save_dataset_analysis(project_id, dataset_id, result)
+    return saved
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/datasets/{{dataset_id}}/analysis")
+def list_dataset_analyses(project_id: str, dataset_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    if not store.get_dataset(project_id, dataset_id):
+        raise HTTPException(404, "Dataset not found")
+    return store.list_dataset_analyses(project_id, dataset_id)
+
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/manuscripts", response_model=ManuscriptResponse, status_code=201)
+def create_manuscript(project_id: str, data: ManuscriptCreate):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    sections = [section.model_dump() for section in data.sections]
+    return store.create_manuscript(project_id, data.title, sections)
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/manuscripts", response_model=list[ManuscriptResponse])
+def list_manuscripts(project_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    return store.list_manuscripts(project_id)
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/manuscripts/{{manuscript_id}}", response_model=ManuscriptResponse)
+def get_manuscript(project_id: str, manuscript_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    manuscript = store.get_manuscript(project_id, manuscript_id)
+    if not manuscript:
+        raise HTTPException(404, "Manuscript not found")
+    return manuscript
+
+
+@app.put(f"{settings.api_prefix}/projects/{{project_id}}/manuscripts/{{manuscript_id}}", response_model=ManuscriptResponse)
+def update_manuscript(project_id: str, manuscript_id: str, data: ManuscriptUpdate):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    sections = [section.model_dump() for section in data.sections]
+    try:
+        manuscript = store.update_manuscript(project_id, manuscript_id, data.title, sections, data.expected_version)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    if not manuscript:
+        raise HTTPException(404, "Manuscript not found")
+    return manuscript
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/manuscripts/{{manuscript_id}}/integrity")
+def validate_manuscript_integrity(project_id: str, manuscript_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    manuscript = store.get_manuscript(project_id, manuscript_id)
+    if not manuscript:
+        raise HTTPException(404, "Manuscript not found")
+    papers = store.list_papers(project_id)
+    known_ids = {paper["id"] for paper in papers}
+    cited_ids = {
+        citation
+        for section in manuscript["sections"]
+        for citation in section.get("citations", [])
+    }
+    unknown_ids = sorted(cited_ids - known_ids)
+    uncited_sections = [
+        section["heading"]
+        for section in manuscript["sections"]
+        if section.get("body", "").strip() and not section.get("citations")
+    ]
+    return {
+        "manuscript_id": manuscript_id,
+        "version": manuscript["version"],
+        "valid": not unknown_ids,
+        "unknown_citation_ids": unknown_ids,
+        "uncited_content_sections": uncited_sections,
+        "warnings": [
+            "Citation existence checks do not verify that a source supports the associated text.",
+            "Uncited sections are flagged for researcher review; they are not automatically considered incorrect.",
+        ],
+    }
+
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/manuscripts/{{manuscript_id}}/export")
+def export_manuscript_file(project_id: str, manuscript_id: str, data: ManuscriptExportRequest):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    manuscript = store.get_manuscript(project_id, manuscript_id)
+    if not manuscript:
+        raise HTTPException(404, "Manuscript not found")
+    if manuscript["version"] != data.expected_version:
+        raise HTTPException(409, "Manuscript version changed; fetch the latest revision before exporting")
+    papers = store.list_papers(project_id)
+    known_ids = {paper["id"] for paper in papers}
+    cited_ids = {
+        citation
+        for section in manuscript["sections"]
+        for citation in section.get("citations", [])
+    }
+    unknown_ids = sorted(cited_ids - known_ids)
+    if unknown_ids:
+        raise HTTPException(422, {"detail": "Manuscript contains unknown project paper IDs", "unknown_citation_ids": unknown_ids})
+    export_dir = Path(settings.storage_dir) / project_id / "exports"
+    export_dir.mkdir(parents=True, exist_ok=True)
+    export_id = str(uuid4())
+    path = export_dir / f"{export_id}.{data.format}"
+    export_manuscript(manuscript, papers, data.format, str(path))
+    media_types = {
+        "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "latex": "application/x-tex",
+        "pdf": "application/pdf",
+    }
+    return FileResponse(path, media_type=media_types[data.format], filename=f"researchos-manuscript-v{manuscript['version']}.{data.format}")
+
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/datasets/upload", response_model=DatasetResponse, status_code=201)
+async def upload_dataset(project_id: str, file: UploadFile = File(...)):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    if not file.filename or not file.filename.lower().endswith(".csv"):
+        raise HTTPException(415, "Only CSV dataset uploads are accepted")
+    if file.content_type not in {"text/csv", "application/csv", "application/vnd.ms-excel", "application/octet-stream"}:
+        raise HTTPException(415, "Unsupported CSV content type")
+    content = await file.read(settings.max_upload_bytes + 1)
+    if len(content) > settings.max_upload_bytes:
+        raise HTTPException(413, "Dataset exceeds configured upload limit")
+    try:
+        column_schema = infer_csv_schema(content)
+    except DatasetValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+    dataset_id = str(uuid4())
+    filename = Path(file.filename).name
+    digest = hashlib.sha256(content).hexdigest()
+    storage = Path(settings.storage_dir) / project_id / "datasets"
+    storage.mkdir(parents=True, exist_ok=True)
+    file_path = storage / f"{dataset_id}.csv"
+    file_path.write_bytes(content)
+    try:
+        dataset = store.create_dataset(project_id, {
+            "id": dataset_id,
+            "filename": filename,
+            "file_path": str(file_path),
+            "sha256": digest,
+            "byte_size": len(content),
+            "row_count": column_schema["row_count"],
+            "column_count": column_schema["column_count"],
+            "schema": column_schema,
+        })
+    except Exception as exc:
+        file_path.unlink(missing_ok=True)
+        if "UNIQUE constraint failed" in str(exc):
+            raise HTTPException(409, "This dataset is already uploaded to this project") from exc
+        raise
+    return {
+        **{key: dataset[key] for key in ("id", "project_id", "filename", "sha256", "byte_size", "row_count", "column_count", "created_at")},
+        "column_schema": dataset["schema"],
+    }
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/datasets", response_model=list[DatasetResponse])
+def list_datasets(project_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    return [
+        {
+            **{key: item[key] for key in ("id", "project_id", "filename", "sha256", "byte_size", "row_count", "column_count", "created_at")},
+            "column_schema": item["schema"],
+        }
+        for item in store.list_datasets(project_id)
+    ]
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/datasets/{{dataset_id}}", response_model=DatasetResponse)
+def get_dataset(project_id: str, dataset_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    dataset = store.get_dataset(project_id, dataset_id)
+    if not dataset:
+        raise HTTPException(404, "Dataset not found")
+    return {
+        **{key: dataset[key] for key in ("id", "project_id", "filename", "sha256", "byte_size", "row_count", "column_count", "created_at")},
+        "column_schema": dataset["schema"],
+    }
+
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/literature/reviews", response_model=LiteratureReviewResponse, status_code=201)
+def create_literature_review(project_id: str, data: LiteratureReviewRequest):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    try:
+        result = run_literature_review(data.query.strip(), data.provider, data.page, data.per_page)
     except ProviderError as exc:
         raise HTTPException(502, str(exc)) from exc
+    saved = store.save_workflow_run(
+        project_id,
+        "literature_discovery",
+        data.query.strip(),
+        data.provider,
+        result["status"],
+        result,
+    )
+    return {
+        "id": saved["id"],
+        "project_id": project_id,
+        "query": result["query"],
+        "provider": result["provider"],
+        "status": result["status"],
+        "summary": result["summary"],
+        "candidates": result["candidates"],
+        "warnings": result["warnings"],
+        "created_at": saved["created_at"],
+    }
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/literature/reviews")
+def list_literature_reviews(project_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    return store.list_workflow_runs(project_id, "literature_discovery")
+
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/literature/reviews/{{workflow_id}}")
+def get_literature_review(project_id: str, workflow_id: str):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    review = store.get_workflow_run(project_id, workflow_id)
+    if not review or review["workflow_type"] != "literature_discovery":
+        raise HTTPException(404, "Literature review workflow not found")
+    return review
+
 
 @app.post(f"{settings.api_prefix}/projects/{{project_id}}/papers/import", response_model=PaperResponse, status_code=201)
 def import_academic_paper(project_id: str, data: AcademicPaperResponse):
-    if not store.get_project(project_id):
-        raise HTTPException(404, "Project not found")
-    paper = PaperCreate(title=data.title, authors=data.authors, year=data.year, doi=data.doi,
-                        abstract=data.abstract, source_url=data.source_url)
-    try:
-        return store.create_paper(project_id, paper.model_dump())
+    if not store.get_project(project_id): raise HTTPException(404, "Project not found")
+    paper = PaperCreate(title=data.title, authors=data.authors, year=data.year, doi=data.doi, abstract=data.abstract, source_url=data.source_url)
+    try: return store.create_paper(project_id, paper.model_dump())
     except Exception as exc:
-        if "UNIQUE constraint failed" in str(exc):
-            raise HTTPException(409, "Paper with this DOI is already saved in this project") from exc
+        if "UNIQUE constraint failed" in str(exc): raise HTTPException(409, "Paper with this DOI is already saved in this project") from exc
         raise
 
 @app.post(f"{settings.api_prefix}/projects/{{project_id}}/notes", response_model=ResearchNoteResponse, status_code=201)
 def add_note(project_id: str, data: ResearchNoteCreate):
-    if not store.get_project(project_id):
-        raise HTTPException(404, "Project not found")
+    if not store.get_project(project_id): raise HTTPException(404, "Project not found")
     return store.create_note(project_id, data.model_dump())
 
 @app.get(f"{settings.api_prefix}/projects/{{project_id}}/notes", response_model=list[ResearchNoteResponse])
 def list_notes(project_id: str):
-    if not store.get_project(project_id):
-        raise HTTPException(404, "Project not found")
+    if not store.get_project(project_id): raise HTTPException(404, "Project not found")
     return store.list_notes(project_id)
 
-@app.post(f"{settings.api_prefix}/projects/{{project_id}}/papers/upload")
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/papers/upload", status_code=201)
 async def upload_pdf(project_id: str, file: UploadFile = File(...)):
-    if not store.get_project(project_id):
-        raise HTTPException(404, "Project not found")
-    if file.content_type != "application/pdf" or not file.filename or not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(415, "Only PDF uploads are accepted")
+    if not store.get_project(project_id): raise HTTPException(404, "Project not found")
+    if file.content_type != "application/pdf" or not file.filename or not file.filename.lower().endswith(".pdf"): raise HTTPException(415, "Only PDF uploads are accepted")
     content = await file.read(settings.max_upload_bytes + 1)
-    if len(content) > settings.max_upload_bytes:
-        raise HTTPException(413, "PDF exceeds configured upload limit")
+    if len(content) > settings.max_upload_bytes: raise HTTPException(413, "PDF exceeds configured upload limit")
     try:
         doc = fitz.open(stream=content, filetype="pdf")
-        text = "\n\n".join(page.get_text for page in doc)
+        if doc.is_encrypted: raise HTTPException(422, "Encrypted PDFs are not supported")
+        page_texts = [page.get_text("text") for page in doc]
         page_count = len(doc)
         doc.close()
-    except Exception as exc:
-        raise HTTPException(422, "PDF could not be parsed") from exc
+    except HTTPException: raise
+    except Exception as exc: raise HTTPException(422, "PDF could not be parsed") from exc
+    from app.pdf_ingestion import chunk_page_text, sha256_bytes
+    chunks = []
+    for page_index, page_text in enumerate(page_texts, start=1):
+        for chunk in chunk_page_text(page_index, page_text): chunks.append({"page_number": chunk.page_number, "chunk_index": chunk.chunk_index, "text": chunk.text, "char_start": chunk.char_start, "char_end": chunk.char_end})
+    digest = sha256_bytes(content)
     storage = Path(settings.storage_dir) / project_id
     storage.mkdir(parents=True, exist_ok=True)
-    file_id = str(uuid4())
-    (storage / f"{file_id}.pdf").write_bytes(content)
-    return {"id": file_id, "filename": file.filename, "pages": page_count, "text_chars": len(text), "extracted_text": text[:50000], "note": "Extraction preview only; indexing and page provenance are planned."}
+    file_id = str(uuid4()); file_path = storage / (file_id + ".pdf"); file_path.write_bytes(content)
+    try:
+        record = store.create_document(project_id, {"id": file_id, "filename": Path(file.filename).name, "file_path": str(file_path), "sha256": digest, "page_count": page_count, "byte_size": len(content), "status": "indexed" if chunks else "no_text"}, chunks)
+    except Exception as exc:
+        file_path.unlink(missing_ok=True)
+        if "UNIQUE constraint failed" in str(exc): raise HTTPException(409, "This PDF is already uploaded to this project") from exc
+        raise
+    return {"id": record["id"], "filename": record["filename"], "pages": record["page_count"], "text_chunks": len(chunks), "status": record["status"], "sha256": digest, "message": "PDF stored and page-provenance chunks indexed."}
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/documents")
+def list_documents(project_id: str):
+    if not store.get_project(project_id): raise HTTPException(404, "Project not found")
+    return store.list_documents(project_id)
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/documents/{{document_id}}/chunks")
+def get_document_chunks(project_id: str, document_id: str):
+    if not store.get_project(project_id): raise HTTPException(404, "Project not found")
+    if not store.get_document(project_id, document_id): raise HTTPException(404, "Document not found")
+    return store.list_document_chunks(project_id, document_id)
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/evidence/search")
+def search_project_evidence(project_id: str, q: str = Query(min_length=2, max_length=300), limit: int = Query(default=8, ge=1, le=20)):
+    if not store.get_project(project_id): raise HTTPException(404, "Project not found")
+    return store.search_chunks(project_id, q.strip(), limit)
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/claims", status_code=201)
+def create_claim(project_id: str, data: EvidenceClaimCreate):
+    if not store.get_project(project_id): raise HTTPException(404, "Project not found")
+    return store.create_evidence_claim(project_id, data.model_dump())
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/claims")
+def list_claims(project_id: str):
+    if not store.get_project(project_id): raise HTTPException(404, "Project not found")
+    return store.list_evidence_claims(project_id)
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/claims/{{claim_id}}/evidence", status_code=201)
+def link_claim_to_evidence(project_id: str, claim_id: str, data: EvidenceLinkCreate):
+    if not store.get_project(project_id): raise HTTPException(404, "Project not found")
+    if not store.get_evidence_claim(project_id, claim_id): raise HTTPException(404, "Claim not found")
+    try: return store.link_claim_evidence(project_id, claim_id, data.chunk_id, data.relation, data.assessment, data.rationale)
+    except ValueError as exc: raise HTTPException(404, str(exc)) from exc
+    except Exception as exc:
+        if "UNIQUE constraint failed" in str(exc): raise HTTPException(409, "This claim already has this evidence link") from exc
+        raise
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/claims/{{claim_id}}/evidence")
+def get_claim_evidence(project_id: str, claim_id: str):
+    if not store.get_project(project_id): raise HTTPException(404, "Project not found")
+    summary = store.claim_evidence_summary(project_id, claim_id)
+    if not summary: raise HTTPException(404, "Claim not found")
+    return summary
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/documents/{{document_id}}/analysis", response_model=AnalysisResult, status_code=201)
+def analyze_document(project_id: str, document_id: str, request: PaperAnalysisRequest):
+    if not store.get_project(project_id): raise HTTPException(404, "Project not found")
+    document = store.get_document(project_id, document_id)
+    if not document: raise HTTPException(404, "Document not found")
+    chunks = store.list_document_chunks(project_id, document_id)[:request.max_chunks]
+    if not chunks: raise HTTPException(422, "Document has no extracted text chunks to analyze")
+    try: analysis, model, provider = analyze_with_llm(chunks)
+    except ProviderDisabled as exc: raise HTTPException(503, str(exc)) from exc
+    except ProviderFailure as exc: raise HTTPException(502, str(exc)) from exc
+    warnings = ["AI extraction is unreviewed; researcher verification is required.", "This analysis covers only the selected stored text chunks; omitted sections may contain relevant context.", "Evidence quotes and chunk IDs were checked against this document, but the interpretation may still be wrong."]
+    result = {"document_id": document_id, "filename": document["filename"], "status": "candidate_unreviewed", "provider": provider, "model": model, "analysis": analysis.model_dump(), "validated_chunk_ids": [c["id"] for c in chunks], "warnings": warnings}
+    store.save_analysis_run(project_id, document_id, provider, model, result, [c["id"] for c in chunks], warnings)
+    return result
+
+@app.get(f"{settings.api_prefix}/projects/{{project_id}}/documents/{{document_id}}/analysis")
+def list_document_analysis(project_id: str, document_id: str):
+    if not store.get_project(project_id): raise HTTPException(404, "Project not found")
+    if not store.get_document(project_id, document_id): raise HTTPException(404, "Document not found")
+    return store.list_analysis_runs(project_id, document_id)
