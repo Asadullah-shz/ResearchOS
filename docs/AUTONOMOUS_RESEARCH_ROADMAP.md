@@ -167,3 +167,13 @@ ResearchOS is not complete merely because agents can write text. A release is ac
 ## Current baseline
 
 The existing MVP already provides authentication/project membership, Crossref/OpenAlex literature discovery, PDF text extraction and page-aware chunks, lexical evidence retrieval, candidate claim/evidence links, basic CSV descriptive EDA, and revisioned DOCX/LaTeX/PDF manuscript export. These foundations are retained. They do not yet constitute a durable autonomous research lifecycle.
+
+
+### R6 implementation increment (2026-12-27)
+
+- Added a deterministic candidate manuscript synthesis endpoint at `POST /api/v1/projects/{project_id}/manuscripts/synthesize`.
+- Synthesis requires the exact approved research protocol version, accepts project experiment IDs, and includes only completed runs. If no IDs are supplied, it includes all completed project experiments.
+- Creates versioned manuscript sections for objectives/hypotheses, a candidate literature inventory, protocol-derived methods, recorded results with run IDs and reproducibility manifests, researcher-led discussion, and limitations.
+- Adds G5 findings approval bound to the exact manuscript content hash; approval becomes stale if the manuscript is edited.
+- Safety boundary: saved paper metadata is not represented as verified passage-level evidence; no automatic causal interpretation or unsupported conclusions are generated.
+- Remaining R6 work: claim-to-passage evidence graph integration, contradiction detection, semantic synthesis, citation style rendering, integrity review, researcher editing UI and end-to-end acceptance tests.
