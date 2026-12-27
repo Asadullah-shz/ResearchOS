@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse
 from app.config import settings
 from app.auth import AuthenticationError, create_access_token, decode_access_token, hash_password, verify_password
-from app.schemas import HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse, LiteratureReviewRequest, LiteratureReviewResponse, DatasetResponse, DatasetAnalysisRequest, DatasetAnalysisResponse, ManuscriptCreate, ManuscriptUpdate, ManuscriptResponse, ManuscriptExportRequest, ResearchPlanCreate, ResearchPlanResponse, ApprovalRequestCreate, ApprovalDecision, ApprovalResponse, LiteratureSourceQualityRequest, DatasetValidationRequest, DatasetSplitRequest, ExperimentCreate, ExperimentResponse, ExperimentRunResponse
+from app.schemas import ManuscriptSynthesisRequest, HealthResponse, ProjectCreate, ProjectResponse, PaperCreate, PaperResponse, AcademicPaperResponse, ResearchNoteCreate, ResearchNoteResponse, EvidenceClaimCreate, EvidenceLinkCreate, PaperAnalysisRequest, AnalysisResult, RegisterRequest, LoginRequest, TokenResponse, UserResponse, ProjectMemberCreate, ProjectMemberResponse, LiteratureReviewRequest, LiteratureReviewResponse, DatasetResponse, DatasetAnalysisRequest, DatasetAnalysisResponse, ManuscriptCreate, ManuscriptUpdate, ManuscriptResponse, ManuscriptExportRequest, ResearchPlanCreate, ResearchPlanResponse, ApprovalRequestCreate, ApprovalDecision, ApprovalResponse, LiteratureSourceQualityRequest, DatasetValidationRequest, DatasetSplitRequest, ExperimentCreate, ExperimentResponse, ExperimentRunResponse
 from app.auth_rate_limit import AuthRateLimitExceeded, AuthRateLimitUnavailable, enforce_auth_rate_limit
 from app import store
 from app.academic_search import ProviderError, search_papers
@@ -21,6 +21,7 @@ from app.experiment_engine import run_experiment
 from app.literature_quality import assess_source_metadata
 from app.evidence_extraction import extract_evidence_candidates
 from app.manuscript_export import export_manuscript
+from app.manuscript_synthesis import build_evidence_grounded_sections
 from app.workflow_api import router as workflow_router
 import hashlib
 
@@ -526,6 +527,40 @@ def decide_milestone_approval(project_id: str, approval_id: str, request: Reques
         raise HTTPException(404, "Approval request not found")
     return result
 
+
+@app.post(f"{settings.api_prefix}/projects/{{project_id}}/manuscripts/synthesize", status_code=201)
+def synthesize_manuscript(project_id: str, request: Request, data: ManuscriptSynthesisRequest):
+    if not store.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    plan = store.get_research_plan(project_id, data.research_plan_id, data.research_plan_version)
+    if not plan or plan["status"] != "approved":
+        raise HTTPException(409, "Manuscript synthesis requires the exact approved research protocol version")
+    papers = store.list_papers(project_id)
+    experiments = store.list_experiments(project_id)
+    selected_ids = set(data.experiment_ids)
+    if selected_ids - {item["id"] for item in experiments}:
+        raise HTTPException(404, "One or more experiment IDs do not belong to this project")
+    if not selected_ids:
+        selected_ids = {item["id"] for item in experiments if item["status"] == "completed"}
+    completed = [item for item in experiments if item["id"] in selected_ids and item["status"] == "completed"]
+    if selected_ids and len(completed) != len(selected_ids):
+        raise HTTPException(409, "Only completed experiment runs can be included in synthesis")
+    sections = build_evidence_grounded_sections(plan, papers, completed, store)
+    manuscript = store.create_manuscript(project_id, data.title or plan["content"]["title"], sections)
+    payload = {"title": manuscript["title"], "sections": manuscript["sections"]}
+    artifact_hash = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    approval = store.create_approval_request(project_id, request.state.user_id, {
+        "milestone": "findings", "artifact_type": "manuscript", "artifact_id": manuscript["id"],
+        "artifact_version": manuscript["version"], "artifact_sha256": artifact_hash,
+        "summary": "Review the evidence-grounded synthesis, experiment outputs, limitations and provenance before manuscript drafting proceeds.",
+    })
+    return {"manuscript": manuscript, "findings_approval": approval,
+            "provenance": {"research_plan_id": plan["plan_id"], "research_plan_version": plan["version"],
+                           "paper_ids": [paper["id"] for paper in papers],
+                           "experiment_ids": [item["id"] for item in completed]},
+            "warnings": ["Candidate synthesis only; not a publication-ready manuscript.",
+                         "Paper metadata and abstracts are not verified passage-level evidence.",
+                         "Researcher review is required for interpretation, contradictions and claim support."]}
 
 @app.post(f"{settings.api_prefix}/projects/{{project_id}}/manuscripts", response_model=ManuscriptResponse, status_code=201)
 def create_manuscript(project_id: str, data: ManuscriptCreate):
