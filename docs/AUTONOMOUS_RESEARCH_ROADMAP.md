@@ -133,6 +133,13 @@ Any stage may enter `FAILED`, `CANCELLED`, or `NEEDS_RESEARCHER_INPUT`. Retryabl
 - Add schema drift, missingness, duplicates, leakage and train/validation/test split checks.
 - Dataset acquisition must respect license, access terms and personal-data controls.
 
+### R4 — Dataset format expansion (first implementation increment)
+- Dataset upload and descriptive EDA now accept CSV, Parquet, JSON arrays of row objects, JSONL records, and XLSX workbooks.
+- Format-specific validation enforces non-empty unique columns, consistent JSON object columns, row/column bounds, and conservative type inference.
+- XLSX is parsed in read-only/data-only mode; Parquet remains batch-oriented. JSON/JSONL inputs are bounded by the upload and row limits.
+- Added integration coverage for JSON, JSONL, and XLSX upload-to-EDA paths.
+- Scope boundary: immutable dataset version lineage, license/source data cards, schema-drift checks, leakage diagnostics, and dataset split validation remain to be implemented.
+
 ### R5 — Methodology and reproducible analysis
 - Support quantitative, qualitative, mixed-method, observational, experimental, computational and review protocols.
 - Generate analysis plans with variables, assumptions, tests, effect sizes, confidence intervals, multiple-comparison controls and power considerations where appropriate.
