@@ -127,6 +127,16 @@ def init_db() -> None:
             UNIQUE(workflow_id, stage, checkpoint_key)
         );
         CREATE INDEX IF NOT EXISTS idx_research_workflow_checkpoints ON research_workflow_checkpoints(workflow_id, stage);
+        CREATE TABLE IF NOT EXISTS research_literature_candidates (
+            id TEXT PRIMARY KEY, workflow_id TEXT NOT NULL REFERENCES research_workflow_runs(id) ON DELETE CASCADE,
+            candidate_key TEXT NOT NULL, provider TEXT NOT NULL, provider_id TEXT NOT NULL, doi TEXT,
+            title TEXT NOT NULL, metadata_json TEXT NOT NULL, relevance_score REAL NOT NULL DEFAULT 0,
+            screening_status TEXT NOT NULL CHECK(screening_status IN ('awaiting_researcher_screening','included','excluded','uncertain')),
+            rationale TEXT NOT NULL DEFAULT '', decided_by TEXT REFERENCES users(id),
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+            UNIQUE(workflow_id, candidate_key)
+        );
+        CREATE INDEX IF NOT EXISTS idx_literature_candidates_workflow ON research_literature_candidates(workflow_id, screening_status, relevance_score);
         """)
         if isinstance(db, sqlite3.Connection):
             project_columns = {row["name"] for row in db.execute("PRAGMA table_info(projects)")}
