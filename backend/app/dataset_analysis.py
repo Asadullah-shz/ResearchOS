@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import math
 from collections import Counter
 from pathlib import Path
@@ -13,7 +14,40 @@ _NULLS = {"", "na", "n/a", "null", "none", "nan"}
 
 
 def _iter_rows(path: Path, max_rows: int) -> Iterable[dict]:
-    if path.suffix.lower() == ".parquet":
+    suffix = path.suffix.lower()
+    if suffix == ".json":
+        with path.open("r", encoding="utf-8-sig") as source:
+            rows = json.load(source)
+        for row in rows[:max_rows]:
+            yield row
+        return
+    if suffix == ".jsonl":
+        with path.open("r", encoding="utf-8-sig") as source:
+            count = 0
+            for line in source:
+                if not line.strip():
+                    continue
+                if count >= max_rows:
+                    return
+                yield json.loads(line)
+                count += 1
+        return
+    if suffix == ".xlsx":
+        from openpyxl import load_workbook
+
+        workbook = load_workbook(path, read_only=True, data_only=True)
+        try:
+            iterator = workbook.active.iter_rows(values_only=True)
+            headers = next(iterator, ())
+            names = [str(value).strip() if value is not None else "" for value in headers]
+            for index, values in enumerate(iterator):
+                if index >= max_rows:
+                    break
+                yield {name: values[column] if column < len(values) else None for column, name in enumerate(names)}
+        finally:
+            workbook.close()
+        return
+    if suffix == ".parquet":
         import pyarrow.parquet as pq
 
         parquet_file = pq.ParquetFile(path)
@@ -39,7 +73,7 @@ def analyze_dataset_file(file_path: str, column_schema: dict, max_rows: int = 10
     path = Path(file_path)
     if not path.is_file():
         raise FileNotFoundError("Dataset source file is unavailable")
-    if path.suffix.lower() not in {".csv", ".parquet"}:
+    if path.suffix.lower() not in {".csv", ".parquet", ".json", ".jsonl", ".xlsx"}:
         raise ValueError("Unsupported dataset format for analysis")
 
     numeric_types = {"integer", "number"}
