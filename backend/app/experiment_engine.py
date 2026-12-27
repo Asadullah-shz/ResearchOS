@@ -216,12 +216,16 @@ def _run_baseline(config: dict, rows: list[dict], split: dict) -> dict:
         if len(labels) < 2:
             raise ValueError("Classification target must contain at least two classes")
         y_all = np.asarray([str(value) for value in y_all])
-        model = RandomForestClassifier(n_estimators=200, random_state=config["seed"], n_jobs=1, class_weight="balanced")
+        model = RandomForestClassifier(n_estimators=200, max_depth=16, min_samples_leaf=2,
+                                       max_features="sqrt", max_samples=0.8,
+                                       random_state=config["seed"], n_jobs=1, class_weight="balanced")
     else:
         y_all = np.asarray([_number(value) for value in y_all], dtype=float)
         if np.isnan(y_all).any():
             raise ValueError("Regression target must contain only numeric values")
-        model = RandomForestRegressor(n_estimators=200, random_state=config["seed"], n_jobs=1)
+        model = RandomForestRegressor(n_estimators=200, max_depth=16, min_samples_leaf=2,
+                                      max_features=1.0, max_samples=0.8,
+                                      random_state=config["seed"], n_jobs=1)
     model.fit(x_train, y_all[train_ids])
 
     def score(indices):
@@ -253,6 +257,8 @@ def run_experiment(config: dict, dataset_path: str, split_manifest: dict | None 
         raise ValueError("Dataset contains no readable rows")
     method = config["experiment_type"]
     if method in {"classification_baseline", "regression_baseline"}:
+        if len(rows) > 50_000:
+            raise ValueError("CPU baseline experiments are limited to 50,000 rows per run")
         if not split_manifest:
             raise ValueError("An approved, persisted split manifest is required for baseline model experiments")
         result = _run_baseline(config, rows, split_manifest)
