@@ -120,9 +120,6 @@ def make_split(path: str, schema: dict, *, seed: int, train_fraction: float, val
     else:
         overlaps = set()
     ordered_time_valid = True
-    if any(not assignments[key] for key in ("train", "validation", "test")):
-        raise ValueError("Selected split fractions/strategy produced an empty partition; adjust fractions or dataset size")
-    ordered_time_valid = True
     if strategy == "temporal":
         ordered_time_valid = max(time_key(i) for i in assignments["train"]) <= min(time_key(i) for i in assignments["validation"]) <= min(time_key(i) for i in assignments["test"])
         if not ordered_time_valid:
