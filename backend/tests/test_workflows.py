@@ -1,6 +1,4 @@
 import json
-from uuid import uuid4
-
 from app import store
 from app.auth import create_access_token
 from app.workflow_store import (
@@ -109,6 +107,10 @@ def test_workflow_worker_retry_and_cancellation(monkeypatch):
     failed = get_run(project["id"], run["id"])
     assert failed["status"] == "failed"
     assert failed["attempt"] == 3
+    retried = client.post(f"/api/v1/projects/{project['id']}/research-workflows/{run['id']}/retry", headers=_auth())
+    assert retried.status_code == 200
+    assert retried.json()["status"] == "queued"
+    assert retried.json()["attempt"] == 0
 
     another = create_run(project["id"], "pytest-default-user", plan["plan_id"], 1, "agent benchmark", "crossref")
     cancelled = client.post(f"/api/v1/projects/{project['id']}/research-workflows/{another['id']}/cancel", headers=_auth())
