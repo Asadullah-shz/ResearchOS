@@ -19,12 +19,74 @@ class PostgresConnection:
     def __init__(self, connection: Any):
         self.connection = connection
 
+    @staticmethod
+    def _translate_placeholders(query: str) -> str:
+        """Translate qmark parameters without changing SQL literals or comments."""
+        translated: list[str] = []
+        index = 0
+        state = "sql"
+
+        while index < len(query):
+            char = query[index]
+            following = query[index + 1] if index + 1 < len(query) else ""
+
+            if state == "single":
+                translated.append(char)
+                if char == "'" and following == "'":
+                    translated.append(following)
+                    index += 2
+                    continue
+                if char == "'":
+                    state = "sql"
+            elif state == "double":
+                translated.append(char)
+                if char == '"' and following == '"':
+                    translated.append(following)
+                    index += 2
+                    continue
+                if char == '"':
+                    state = "sql"
+            elif state == "line_comment":
+                translated.append(char)
+                if char == "\n":
+                    state = "sql"
+            elif state == "block_comment":
+                if char == "*" and following == "/":
+                    translated.extend((char, following))
+                    index += 2
+                    state = "sql"
+                    continue
+                translated.append(char)
+            else:
+                if char == "'":
+                    state = "single"
+                    translated.append(char)
+                elif char == '"':
+                    state = "double"
+                    translated.append(char)
+                elif char == "-" and following == "-":
+                    translated.extend((char, following))
+                    index += 2
+                    state = "line_comment"
+                    continue
+                elif char == "/" and following == "*":
+                    translated.extend((char, following))
+                    index += 2
+                    state = "block_comment"
+                    continue
+                else:
+                    translated.append("%s" if char == "?" else char)
+
+            index += 1
+
+        return "".join(translated)
+
     def execute(self, query: str, params: tuple | list = ()):
-        return self.connection.execute(query.replace("?", "%s"), params)
+        return self.connection.execute(self._translate_placeholders(query), params)
 
     def executemany(self, query: str, params_seq):
         cursor = self.connection.cursor()
-        cursor.executemany(query.replace("?", "%s"), params_seq)
+        cursor.executemany(self._translate_placeholders(query), params_seq)
         return cursor
 
     def executescript(self, script: str) -> None:
