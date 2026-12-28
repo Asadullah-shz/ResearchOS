@@ -39,6 +39,19 @@ def test_postgres_connection_translates_placeholders_and_splits_ddl():
     assert len(connection.calls) == 4
 
 
+def test_postgres_placeholder_translation_ignores_literals_and_comments():
+    query = """SELECT '?' AS literal, "?" AS identifier
+        WHERE id=? AND note='it''s ?' -- ?
+        /* ? */ AND status=?"""
+    translated = store.PostgresConnection._translate_placeholders(query)
+
+    assert translated == """SELECT '?' AS literal, "?" AS identifier
+        WHERE id=%s AND note='it''s ?' -- ?
+        /* ? */ AND status=%s"""
+
+
+
+
 @pytest.mark.skipif(
     not os.getenv("RESEARCHOS_TEST_POSTGRES_URL"),
     reason="PostgreSQL integration service is not configured",
