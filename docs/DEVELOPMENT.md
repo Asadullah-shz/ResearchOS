@@ -455,3 +455,14 @@ ResearchOS/
 
 For chronological implementation notes, decisions, and next tasks, see the repository-root [TASK_EXECUTION.md](../TASK_EXECUTION.md) and [PROJECT_CONTEXT.md](../PROJECT_CONTEXT.md). Keep those internal engineering records out of the root README.
 
+
+
+## PostgreSQL adapter placeholder safety — 2026-12-28
+
+- Re-inspected the live repository metadata, permissions, Development branch, open pull requests, root README, development guide, PostgreSQL adapter/tests, and branch Actions history before editing. Repository is public; account has admin permission; default branch is main; Development exists; no open pull requests were returned.
+- The current branch-head Backend CI run for 817a5d3 completed with failure (run https://github.com/Asadullah-shz/ResearchOS/actions/runs/52184396412). GitHub reported one failed job; the connector could not retrieve its expired job-log blob, so the exact failing step is not confirmed.
+- Code review found that the PostgreSQL DB-API adapter translated every question mark with a global string replacement. That also rewrote question marks inside quoted SQL strings, quoted identifiers, and SQL comments, potentially changing valid query text or causing parameter-count errors.
+- Replaced global replacement with a small SQL-aware scanner that translates qmark placeholders only in SQL code, preserving single-quoted strings (including doubled quote escapes), double-quoted identifiers, line comments, and block comments. Both execute and executemany now share the translator.
+- Added a focused regression test covering literal question marks, quoted identifiers, escaped quotes, line comments, block comments, and two actual bind placeholders.
+- Verification: changes are committed to Development; this GitHub-only run did not execute pytest/Ruff locally. The push-triggered CI run for the latest commit is the acceptance gate. Do not mark the regression as passed until the branch-head run completes.
+- Exact next task: inspect the latest CI job steps/logs when available and resolve the first reproducible failure; then expand PostgreSQL tests for unique constraints, foreign-key enforcement, transaction rollback/atomicity, and clean-database Alembic migration lifecycle. The scanner currently handles standard SQL quoting/comments; add dollar-quoted literal coverage if runtime SQL begins using PostgreSQL dollar quoting.
